@@ -1,6 +1,5 @@
 import { Effect, Layer } from "effect";
 import { OpenRouter } from "../worker/provider";
-import { Turnstile } from "../worker/turnstile";
 import { ProviderError } from "../worker/errors";
 
 const model = {
@@ -31,8 +30,4 @@ export const fake = Layer.succeed(
             error: null,
           }).pipe(Effect.delay("100 millis")),
   }),
-);
-export const challenge = Layer.succeed(
-  Turnstile,
-  Turnstile.of({ verify: (token) => Effect.succeed(token === "test-token") }),
 );

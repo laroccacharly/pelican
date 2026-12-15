@@ -1,16 +1,24 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import { Layer } from "effect";
+import { Effect } from "effect";
+import { turnstileEnv } from "turnstile/alchemy";
 import { app, settings } from "../worker/app";
-import { challenge, fake } from "./fake";
+import { fake } from "./fake";
 
+// Pelican with a fake OpenRouter and the real Turnstile verifier, which gets Cloudflare's test keys under `alchemy dev`
+// and asks the fake siteverify at TURNSTILE_SITEVERIFY_URL.
 export default class TestWorker extends Cloudflare.Worker<TestWorker>()(
   "TestWorker",
-  {
-    ...settings,
-    name: "pelican-test",
-    main: import.meta.url,
-    dev: { port: 3148, strictPort: true },
-    env: { TURNSTILE_SITE_KEY: "test-site-key", DEPLOY_VERSION: "test-version" },
-  },
-  app(Layer.merge(fake, challenge)),
+  Effect.gen(function* () {
+    return {
+      ...settings,
+      name: "pelican-test",
+      main: import.meta.url,
+      dev: { port: 3148, strictPort: true },
+      env: {
+        DEPLOY_VERSION: "test-version",
+        ...(yield* turnstileEnv({ name: "pelican-test", domains: ["localhost"] })),
+      },
+    };
+  }),
+  app(fake),
 ) {}

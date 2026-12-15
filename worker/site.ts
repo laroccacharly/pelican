@@ -1,5 +1,8 @@
 import { ProviderMode } from "alchemy";
 import { Config, Effect, Option } from "effect";
+import type { WidgetOptions } from "turnstile/alchemy";
+
+const siteUrlKey = "PELICAN_URL";
 
 const isLocal = Effect.map(ProviderMode.defaultProviderMode, (mode) => mode === "local");
 
@@ -9,5 +12,10 @@ const isLocal = Effect.map(ProviderMode.defaultProviderMode, (mode) => mode === 
  */
 export const siteUrl = Effect.gen(function* () {
   if (yield* isLocal) return Option.none<URL>();
-  return Option.some(new URL(yield* Config.String("PELICAN_URL")));
+  return Option.some(yield* Config.URL(siteUrlKey));
 });
+
+/** The Turnstile widget for PELICAN_URL's host, named "pelican" so `alchemy deploy --adopt` finds the existing one. */
+export const widget = Config.URL(siteUrlKey).pipe(
+  Effect.map((url): WidgetOptions => ({ name: "pelican", domains: [url.hostname] })),
+);

@@ -2,8 +2,9 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as SQL from "@alchemy.run/cloudflare/D1/SQL";
 import { Effect, Layer } from "effect";
 import { FetchHttpClient, HttpRouter, type HttpClient } from "effect/http";
+import * as Turnstile from "turnstile/server";
+import { turnstileRejected, turnstileUnavailable } from "./errors";
 import type { OpenRouter } from "./provider";
-import type { Turnstile } from "./turnstile";
 import { routes, problem } from "./routes";
 
 export const Database = Cloudflare.D1.Database("Database", {
@@ -11,17 +12,23 @@ export const Database = Cloudflare.D1.Database("Database", {
   migrations: "migrations",
 });
 
-export const app = (services: Layer.Layer<OpenRouter | Turnstile, never, HttpClient.HttpClient>) =>
+export const app = (openRouter: Layer.Layer<OpenRouter, never, HttpClient.HttpClient>) =>
   Effect.gen(function* () {
     const db = yield* Cloudflare.D1.QueryDatabase(yield* Database);
     const handle = yield* HttpRouter.toHttpEffect(routes);
     return {
       fetch: handle.pipe(
         Effect.provide(
-          Layer.merge(SQL.D1Layer(db), services.pipe(Layer.provide(FetchHttpClient.layer))),
+          Layer.merge(
+            SQL.D1Layer(db),
+            // Turnstile reads its keys from the env when it verifies, not when it is built.
+            Layer.merge(openRouter, Turnstile.layer).pipe(Layer.provide(FetchHttpClient.layer)),
+          ),
         ),
         Effect.catchTags({
           SchemaError: () => problem(400, "Invalid submission."),
+          TurnstileRejected: () => problem(403, turnstileRejected),
+          TurnstileUnavailable: () => problem(503, turnstileUnavailable),
           ProviderError: () => problem(502, "OpenRouter unavailable."),
           SqlError: () => problem(500, "Database unavailable."),
           HttpServerError: (e) =>

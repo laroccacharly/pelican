@@ -1,1 +1,0 @@
-export const turnstileScript = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";

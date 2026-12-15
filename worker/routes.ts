@@ -1,9 +1,10 @@
 import { Config, Effect, Layer } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import { verifyRequest } from "turnstile/server";
+import { turnstileAction } from "#shared/constants";
 import { Submission } from "#shared/schema";
 import { gallery, run } from "./evals";
 import { OpenRouter } from "./provider";
-import { Turnstile } from "./turnstile";
 
 const json = (body: unknown, status = 200) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
@@ -23,13 +24,8 @@ const list = Effect.gen(function* () {
 });
 
 const generate = Effect.gen(function* () {
-  const request = yield* HttpServerRequest.HttpServerRequest;
   const body = yield* HttpServerRequest.schemaBodyJson(Submission);
-  const verified = yield* (yield* Turnstile).verify(
-    body.token,
-    request.headers["cf-connecting-ip"],
-  );
-  if (!verified) return yield* problem(403, "Verification failed. Try again.");
+  yield* verifyRequest(body.token, turnstileAction);
   const catalog = yield* (yield* OpenRouter).catalog;
   const model = catalog.find((entry) => entry.value === body.model);
   if (!model) return yield* problem(400, "Select an available model.");

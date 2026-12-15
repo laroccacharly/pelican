@@ -12,6 +12,7 @@
         "alchemy": "2.0.0-beta.88",
         "effect": "4.2.1",
         "effect-lib": "github:laroccacharly/effect-lib#v0.57.0",
+        "turnstile": "github:laroccacharly/turnstile#v0.1.0",
       },
       "devDependencies": {
         "@effect/platform-node": "4.2.1",
@@ -352,6 +353,8 @@
     "ts-lint": ["ts-lint@github:laroccacharly/ts-lint#2ddeebe", { "dependencies": { "@effect/tsgo": "0.76.2", "oxlint": "1.97.0" }, "bin": { "ts-lint": "./cli.js" } }, "laroccacharly-ts-lint-2ddeebe", "sha512-LbxOECHuHCdPPWQvFsiTPxYKok7pmOovc8h8hfl+w6pWEP5slzhePZ0/B6ia6z+YCoABaBlvc/rZDEkeVmDvCg=="],
 
     "tslib": ["tslib@2.9.1", "", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
+
+    "turnstile": ["turnstile@github:laroccacharly/turnstile#7661cfb", { "peerDependencies": { "@alchemy.run/cloudflare": "^2.0.0-beta.88", "alchemy": "^2.0.0-beta.88", "effect": "^4.2.0" }, "optionalPeers": ["@alchemy.run/cloudflare", "alchemy"], "bin": { "turnstile-siteverify": "./src/testing/serve.ts" } }, "laroccacharly-turnstile-7661cfb", "sha512-n7O8maj3KiIJAGej9byBOHQMQSTSeL37dYwwRkMHmY+kYs3t24CrpjPQNMbVSlm2mI5mlSDVPJGCL0s68CUmlw=="],
 
     "typescript": ["typescript@7.0.2", "", { "optionalDependencies": { "@typescript/typescript-aix-ppc64": "7.0.2", "@typescript/typescript-darwin-arm64": "7.0.2", "@typescript/typescript-darwin-x64": "7.0.2", "@typescript/typescript-freebsd-arm64": "7.0.2", "@typescript/typescript-freebsd-x64": "7.0.2", "@typescript/typescript-linux-arm": "7.0.2", "@typescript/typescript-linux-arm64": "7.0.2", "@typescript/typescript-linux-loong64": "7.0.2", "@typescript/typescript-linux-mips64el": "7.0.2", "@typescript/typescript-linux-ppc64": "7.0.2", "@typescript/typescript-linux-riscv64": "7.0.2", "@typescript/typescript-linux-s390x": "7.0.2", "@typescript/typescript-linux-x64": "7.0.2", "@typescript/typescript-netbsd-arm64": "7.0.2", "@typescript/typescript-netbsd-x64": "7.0.2", "@typescript/typescript-openbsd-arm64": "7.0.2", "@typescript/typescript-openbsd-x64": "7.0.2", "@typescript/typescript-sunos-x64": "7.0.2", "@typescript/typescript-win32-arm64": "7.0.2", "@typescript/typescript-win32-x64": "7.0.2" }, "bin": { "tsc": "bin/tsc" } }, "sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA=="],
 

@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { Token } from "turnstile/shared";
 
 export const Model = Schema.Struct({
   value: Schema.String,
@@ -33,5 +34,5 @@ export const Gallery = Schema.Struct({
 });
 export const Submission = Schema.Struct({
   model: Schema.NonEmptyString.check(Schema.isMaxLength(256)),
-  token: Schema.NonEmptyString.check(Schema.isMaxLength(2048)),
+  token: Token,
 });

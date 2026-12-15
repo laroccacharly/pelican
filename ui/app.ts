@@ -1,11 +1,17 @@
 import { Clock, Layer, Stream } from "effect";
-import { Component, Subscription } from "effect/ui";
+import { Component, Mount, Subscription } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Picker, Card, Preview, time, seconds } from "./views";
-import { dailyLimit, prompt } from "#shared/constants";
+import { TurnstileWidget, WidgetEvent } from "turnstile/ui";
+import { dailyLimit, prompt, turnstileAction } from "#shared/constants";
 import { LoadGallery, LoadModels } from "./api";
 import { Message as M, State } from "./messages";
-import { TurnstileWidget } from "./turnstile";
+
+const widgetMessage = WidgetEvent.$match({
+  Solved: ({ token }) => M.Verified({ token }),
+  Expired: () => M.TokenExpired(),
+  Failed: () => M.VerificationFailed(),
+});
 
 const ticks = Stream.tick("1 second").pipe(
   Stream.mapEffect(() => Clock.currentTimeMillis),
@@ -107,7 +113,15 @@ export const App = Html.component({ name: "Pelican", model: State, message: M })
               .children(pending ? "Drawing…" : "Generate"),
           ),
           gallery && !pending && !full && !m.verificationFailed
-            ? h.div.class("widget").onMount(TurnstileWidget({ sitekey: gallery.siteKey }))
+            ? h.div
+                .class("widget")
+                .onMount(
+                  TurnstileWidget({
+                    sitekey: gallery.siteKey,
+                    action: turnstileAction,
+                    theme: "light",
+                  }).pipe(Mount.map(widgetMessage)),
+                )
             : undefined,
           m.verificationFailed
             ? h.p

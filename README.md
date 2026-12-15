@@ -1,6 +1,6 @@
 # Pelican
 
-A public gallery of LLM responses to “Draw a pelican on a bicycle in SVG.” Built with Effect UI, Cloudflare Workers and D1.
+A public gallery of LLM responses to “Draw a pelican on a bicycle in SVG.” Built with Effect UI, Cloudflare Workers, D1 and [turnstile](https://github.com/laroccacharly/turnstile).
 
 ## Requirements
 
@@ -12,7 +12,7 @@ A public gallery of LLM responses to “Draw a pelican on a bicycle in SVG.” B
 
 ```sh
 bun install
-bun run test  # isolated Alchemy Dev stack with fake services
+bun run test  # isolated Alchemy Dev stack with a fake OpenRouter and a fake Turnstile
 bun dev       # http://localhost:3147
 bun run deploy login  # once: the token, account, state passphrase, OpenRouter key and PELICAN_URL
 bun run deploy

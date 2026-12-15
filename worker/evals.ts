@@ -1,5 +1,6 @@
-import { Clock, Config, Duration, Effect } from "effect";
+import { Clock, Duration, Effect } from "effect";
 import { SqlClient } from "effect/sql";
+import { siteKey } from "turnstile/server";
 import { dailyLimit, pageSize } from "#shared/constants";
 import type { Evaluation, Model } from "#shared/schema";
 import { day, generationTimeout } from "./constants";
@@ -29,7 +30,7 @@ export const gallery = Effect.fn("gallery")(function* (before: number) {
     total: stats.total,
     remaining: Math.max(0, dailyLimit - stats.used),
     next: stats.oldest === null ? null : stats.oldest + day,
-    siteKey: yield* Config.String("TURNSTILE_SITE_KEY"),
+    siteKey: yield* siteKey,
   };
 });
 
