@@ -1,0 +1,61 @@
+import { Duration, Effect, Schema } from "effect";
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import { Command } from "effect/ui";
+import { Catalog, Gallery, Submission } from "#shared/schema";
+import { Message } from "./messages";
+
+export class LoadModels extends Command.Service<LoadModels>()("LoadModels", { success: Message }) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HttpClient.HttpClient;
+      return () =>
+        client
+          .get("/api/models")
+          .pipe(
+            Effect.flatMap(HttpClientResponse.schemaBodyJson(Catalog)),
+            Effect.timeout(Duration.seconds(20)),
+            Effect.match({
+              onSuccess: (models) => Message.LoadedModels({ models }),
+              onFailure: () => Message.ModelsFailed(),
+            }),
+          );
+    }),
+  );
+}
+
+const Problem = Schema.Struct({ error: Schema.String });
+export class LoadGallery extends Command.Service<LoadGallery>()("LoadGallery", {
+  args: { before: Schema.optional(Schema.Number), submission: Schema.optional(Submission) },
+  success: Message,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HttpClient.HttpClient;
+      return ({ before, submission }) => {
+        const request = submission
+          ? HttpClientRequest.post("/api/evals").pipe(HttpClientRequest.bodyJsonUnsafe(submission))
+          : HttpClientRequest.get(before ? `/api/evals?before=${before}` : "/api/evals");
+        return client.execute(request).pipe(
+          Effect.flatMap(
+            Effect.fnUntraced(function* (response) {
+              if (response.status !== 200)
+                return Message.Failed({
+                  message: (yield* HttpClientResponse.schemaBodyJson(Problem)(response)).error,
+                });
+              return Message.LoadedGallery({
+                gallery: yield* HttpClientResponse.schemaBodyJson(Gallery)(response),
+                append: before !== undefined,
+              });
+            }),
+          ),
+          Effect.timeout(Duration.seconds(submission ? 340 : 20)),
+          Effect.orElseSucceed(() =>
+            Message.Failed({
+              message: "Could not reach Pelican. Refresh the gallery to check the result.",
+            }),
+          ),
+        );
+      };
+    }),
+  );
+}
