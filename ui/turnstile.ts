@@ -1,49 +1,80 @@
 import { Effect, Queue, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
+import { turnstileAction } from "#shared/constants";
+import { turnstileScript } from "./constants";
 import { Message } from "./messages";
+
+// The part of Turnstile's explicit-render API the widget uses.
+interface RenderOptions {
+  readonly sitekey: string;
+  readonly action: string;
+  readonly theme: "light";
+  readonly callback: (token: string) => void;
+  readonly "expired-callback": () => void;
+  readonly "timeout-callback": () => void;
+  readonly "error-callback": () => void;
+}
+
+interface TurnstileApi {
+  readonly render: (element: HTMLElement, options: RenderOptions) => string;
+  readonly remove: (widgetId: string) => void;
+}
 
 declare global {
   interface Window {
-    turnstile?: {
-      render: (element: HTMLElement, options: Record<string, unknown>) => string;
-      remove: (id: string) => void;
-    };
+    turnstile?: TurnstileApi;
   }
 }
+
+type WidgetMessage = typeof Message.Type;
+
+// Shared by every widget, so the script loads once. A failed load is forgotten, so a retry loads it again.
+let loading: Promise<TurnstileApi> | undefined;
+
+const insertScript = () =>
+  new Promise<TurnstileApi>((resolve, reject) => {
+    const script = document.createElement("script");
+    const fail = () => {
+      script.remove();
+      loading = undefined;
+      reject(new Error("Turnstile did not load"));
+    };
+    script.src = turnstileScript;
+    script.async = true;
+    script.onload = () => (window.turnstile ? resolve(window.turnstile) : fail());
+    script.onerror = fail;
+    document.head.append(script);
+  });
+
+const loadTurnstile = Effect.tryPromise(() => (loading ??= insertScript()));
+
+// Rendered only after the script loads, and removed with the mount, so an unmounted widget never runs.
+const renderWidget = (turnstile: TurnstileApi, element: HTMLElement, sitekey: string) =>
+  Stream.callback<WidgetMessage>((queue) => {
+    const send = (message: WidgetMessage) => Queue.offerUnsafe(queue, message);
+    const lost = () => send(Message.TokenExpired());
+    return Effect.acquireRelease(
+      Effect.sync(() =>
+        turnstile.render(element, {
+          sitekey,
+          action: turnstileAction,
+          theme: "light",
+          callback: (token) => send(Message.Verified({ token })),
+          "expired-callback": lost,
+          "timeout-callback": lost,
+          "error-callback": () => send(Message.VerificationFailed()),
+        }),
+      ),
+      (widgetId) => Effect.sync(() => turnstile.remove(widgetId)),
+    );
+  });
 
 export const TurnstileWidget = Mount.makeStream(
   "TurnstileWidget",
   { args: { sitekey: Schema.String } },
   (element: HTMLElement, { sitekey }) =>
-    Stream.callback<typeof Message.Type>((queue) =>
-      Effect.gen(function* () {
-        const send = (message: typeof Message.Type) => Queue.offerUnsafe(queue, message);
-        const failed = () => send(Message.VerificationFailed());
-        let id: string | undefined;
-        const render = () => {
-          if (!window.turnstile) return failed();
-          id = window.turnstile.render(element, {
-            sitekey,
-            action: "generate",
-            appearance: "interaction-only",
-            theme: "light",
-            callback: (token: string) => send(Message.Verified({ token })),
-            "expired-callback": () => send(Message.Verified({ token: "" })),
-            "error-callback": failed,
-          });
-        };
-        const script = document.createElement("script");
-        script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-        script.onload = render;
-        script.onerror = failed;
-        if (window.turnstile) render();
-        else document.head.append(script);
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            script.remove();
-            if (id) window.turnstile?.remove(id);
-          }),
-        );
-      }),
+    Stream.fromEffect(loadTurnstile).pipe(
+      Stream.flatMap((turnstile) => renderWidget(turnstile, element, sitekey)),
+      Stream.catch(() => Stream.succeed(Message.VerificationFailed())),
     ),
 );

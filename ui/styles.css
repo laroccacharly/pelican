@@ -127,9 +127,11 @@ header p {
   margin-top: 14px;
   color: var(--quiet);
 }
+/* Reserves the widget's height, so the header does not jump when it renders. */
 .widget {
   display: flex;
   justify-content: center;
+  min-height: 65px;
 }
 header [role="alert"] {
   font: inherit;

@@ -21,7 +21,8 @@ export const App = Html.component({ name: "Pelican", model: State, message: M })
         open: false,
         text: "",
         selected: null,
-        token: "",
+        token: null,
+        verificationFailed: false,
         preview: null,
         error: "",
         started: null,
@@ -53,6 +54,8 @@ export const App = Html.component({ name: "Pelican", model: State, message: M })
           gallery: append
             ? { ...gallery, rows: [...($.model.gallery?.rows ?? []), ...gallery.rows] }
             : gallery,
+          // The widget is gone once the window is full, and its token with it.
+          token: gallery.remaining === 0 ? null : $.model.token,
           started: null,
           error: "",
         }),
@@ -74,13 +77,14 @@ export const App = Html.component({ name: "Pelican", model: State, message: M })
           selected: value,
           text: $.model.models.find((item) => item.value === value)?.label ?? "",
         }),
-      Verified: ($, { token }) => $.evolve({ token }),
-      VerificationFailed: ($) =>
-        $.evolve({ token: "", error: "Verification failed. Reload the page to try again." }),
+      Verified: ($, { token }) => $.evolve({ token, verificationFailed: false }),
+      TokenExpired: ($) => $.evolve({ token: null }),
+      VerificationFailed: ($) => $.evolve({ token: null, verificationFailed: true }),
+      RetriedVerification: ($) => $.evolve({ verificationFailed: false }),
       Generated: ($) =>
-        !$.model.selected || !$.model.token
+        !$.model.selected || $.model.token === null
           ? $.model
-          : $.evolve({ started: 0, error: "", token: "" }).run(
+          : $.evolve({ started: 0, error: "", token: null }).run(
               LoadGallery.make({ submission: { model: $.model.selected, token: $.model.token } }),
             ),
       Preview: ($, { row }) => $.evolve({ preview: row }),
@@ -98,12 +102,20 @@ export const App = Html.component({ name: "Pelican", model: State, message: M })
             Picker(h, m),
             h.button
               .class("generate")
-              .disabled(!m.selected || !m.token || busy || full)
+              .disabled(!m.selected || m.token === null || busy || full)
               .on("click", M.Generated())
               .children(pending ? "Drawing…" : "Generate"),
           ),
-          gallery && m.selected && !pending && !full
+          gallery && !pending && !full && !m.verificationFailed
             ? h.div.class("widget").onMount(TurnstileWidget({ sitekey: gallery.siteKey }))
+            : undefined,
+          m.verificationFailed
+            ? h.p
+                .attr("role", "alert")
+                .children(
+                  "Verification failed. ",
+                  h.button.on("click", M.RetriedVerification()).children("Retry verification"),
+                )
             : undefined,
           gallery &&
             h.small

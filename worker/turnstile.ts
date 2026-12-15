@@ -1,5 +1,6 @@
 import { Config, Context, Duration, Effect, Layer, Redacted, Schema } from "effect";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import { turnstileAction } from "#shared/constants";
 import { requestTimeout, siteverify } from "./constants";
 
 export class Turnstile extends Context.Service<
@@ -32,7 +33,7 @@ export const verification = Layer.effect(
             (answer) =>
               answer.success &&
               (hostname === "localhost" ||
-                (answer.hostname === hostname && answer.action === "generate")),
+                (answer.hostname === hostname && answer.action === turnstileAction)),
           ),
           Effect.timeout(Duration.millis(requestTimeout)),
           Effect.orElseSucceed(() => false),

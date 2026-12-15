@@ -1,5 +1,28 @@
 import { test, expect } from "@playwright/test";
 
+// Runs first: the next test uses up the shared daily window, which hides the widget.
+test("a failed Turnstile load offers a retry that loads it again", async ({ page }) => {
+  let loads = 0;
+  await page.route("https://challenges.cloudflare.com/**", (route) => {
+    loads += 1;
+    if (loads === 1) return route.abort();
+    return route.fulfill({
+      contentType: "application/javascript",
+      body: `window.turnstile={render(el,options){options.callback("test-token");return "widget"},remove(){}}`,
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("combobox").fill("bird");
+  await page.getByRole("option", { name: /Bird/ }).click();
+  const retry = page.getByRole("button", { name: "Retry verification" });
+  await expect(retry).toBeVisible();
+  const generate = page.getByRole("button", { name: "Generate" });
+  await expect(generate).toBeDisabled();
+  await retry.click();
+  await expect(generate).toBeEnabled();
+  expect(loads).toBe(2);
+});
+
 test("Turnstile, gallery, repeat runs and the global five-attempt window", async ({
   page,
   request,
