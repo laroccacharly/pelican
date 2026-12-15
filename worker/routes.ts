@@ -1,4 +1,4 @@
-import { Effect, Layer } from "effect";
+import { Config, Effect, Layer } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { Submission } from "#shared/schema";
 import { gallery, run } from "./evals";
@@ -8,6 +8,11 @@ import { Turnstile } from "./turnstile";
 const json = (body: unknown, status = 200) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
 export const problem = (status: number, error: string) => Effect.succeed(json({ error }, status));
+
+// The deployed version, which `bun run deploy` waits for.
+const health = Effect.map(Effect.orDie(Config.String("DEPLOY_VERSION")), (version) =>
+  json({ status: "ok", version }),
+);
 
 const list = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
@@ -34,6 +39,7 @@ const generate = Effect.gen(function* () {
 });
 
 export const routes = Layer.mergeAll(
+  HttpRouter.add("GET", "/health", health),
   HttpRouter.add("GET", "/api/evals", list),
   HttpRouter.add("POST", "/api/evals", generate),
   HttpRouter.add(

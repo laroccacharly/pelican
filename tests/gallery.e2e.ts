@@ -1,6 +1,11 @@
 import { test, expect } from "@playwright/test";
 
-// Runs first: the next test uses up the shared daily window, which hides the widget.
+test("/health answers the deployed version", async ({ request }) => {
+  const response = await request.get("/health");
+  expect(await response.json()).toEqual({ status: "ok", version: "test-version" });
+});
+
+// Runs before the gallery test: that test uses up the shared daily window, which hides the widget.
 test("a failed Turnstile load offers a retry that loads it again", async ({ page }) => {
   let loads = 0;
   await page.route("https://challenges.cloudflare.com/**", (route) => {

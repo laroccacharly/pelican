@@ -1,7 +1,7 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
-import * as State from "alchemy/State";
 import { Config, ConfigProvider, Effect, Option } from "effect";
+import { encryptedState } from "effect-lib/alchemy";
 import { bunKeyring } from "effect-lib/credentials";
 import Worker from "./worker";
 import { Database } from "./worker/app";
@@ -17,7 +17,7 @@ const credentials = ConfigProvider.layerAdd(
 
 export default Alchemy.Stack(
   "pelican",
-  { providers: Cloudflare.providers(), state: State.localState() },
+  { providers: Cloudflare.providers(), state: encryptedState },
   Effect.gen(function* () {
     const database = yield* Database;
     const worker = yield* Worker;

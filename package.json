@@ -8,7 +8,7 @@
   "scripts": {
     "build": "bun build ui/index.html --outdir dist --minify",
     "dev": "bun run build && alchemy dev --no-input",
-    "deploy": "bun run build && alchemy deploy",
+    "deploy": "bun deploy/deploy.ts",
     "test": "bun test && playwright test",
     "typecheck": "tsc --noEmit",
     "lint": "ts-lint"
@@ -20,7 +20,7 @@
     "@xmldom/xmldom": "^0.9.8",
     "alchemy": "2.0.0-beta.88",
     "effect": "4.2.1",
-    "effect-lib": "github:laroccacharly/effect-lib#v0.47.0"
+    "effect-lib": "github:laroccacharly/effect-lib#v0.57.0"
   },
   "devDependencies": {
     "@effect/platform-node": "4.2.1",

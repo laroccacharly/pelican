@@ -10,7 +10,7 @@ export default class TestWorker extends Cloudflare.Worker<TestWorker>()(
     name: "pelican-test",
     main: import.meta.url,
     dev: { port: 3148, strictPort: true },
-    env: { TURNSTILE_SITE_KEY: "test-site-key" },
+    env: { TURNSTILE_SITE_KEY: "test-site-key", DEPLOY_VERSION: "test-version" },
   },
   app(Layer.merge(fake, challenge)),
 ) {}

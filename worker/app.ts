@@ -36,5 +36,5 @@ export const app = (services: Layer.Layer<OpenRouter | Turnstile, never, HttpCli
 
 export const settings = {
   compatibility: { date: "2026-09-01" },
-  assets: { directory: "dist", runWorkerFirst: ["/api/*"] },
+  assets: { directory: "dist", runWorkerFirst: ["/api/*", "/health"] },
 };
