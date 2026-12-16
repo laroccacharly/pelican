@@ -1,8 +1,8 @@
-import { Config, Duration, Effect, Layer, Schema, Stream } from "effect";
+import { Config, Duration, Effect, Layer, Schedule, Schema, Stream } from "effect";
 import { Sse } from "effect/encoding";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { catalog, Models } from "./catalog";
-import { openRouter, requestTimeout } from "./constants";
+import { maxRetryAfter, openRouter, requestTimeout, retries, retryDelay } from "./constants";
 import { failed, interrupted, ProviderError, refused } from "./errors";
 import { OpenRouter, type Completion, type Parameters } from "./provider";
 
@@ -78,8 +78,19 @@ export const live = Layer.effect(
   OpenRouter,
   Effect.gen(function* () {
     const client = yield* HttpClient.HttpClient;
+    // A busy or rate-limited provider often answers on a later try. Its last answer is read as a refusal.
+    const retrying = client.pipe(
+      HttpClient.retryTransient({
+        retryOn: "errors-and-responses",
+        times: retries,
+        schedule: Schedule.exponential(retryDelay).pipe(Schedule.while(HttpClient.retryAfterAtMost(maxRetryAfter))),
+      }),
+    );
     const key = yield* Config.Redacted("OPENROUTER_API_KEY").pipe(Effect.orDie);
-    const models = client.get(openRouter + "/models").pipe(
+    // The models this account may use: its privacy settings, such as zero data retention, rule out some endpoints.
+    const models = HttpClientRequest.get(openRouter + "/models/user").pipe(
+      HttpClientRequest.bearerToken(key),
+      retrying.execute,
       Effect.flatMap(HttpClientResponse.filterStatusOk),
       Effect.flatMap(HttpClientResponse.schemaBodyJson(Models)),
       Effect.map(catalog),
@@ -90,7 +101,7 @@ export const live = Layer.effect(
       HttpClientRequest.post(openRouter + "/chat/completions").pipe(
         HttpClientRequest.bearerToken(key),
         HttpClientRequest.bodyJsonUnsafe(input),
-        client.execute,
+        retrying.execute,
         Effect.flatMap((response) =>
           response.status === 200
             ? completion(response.stream)
