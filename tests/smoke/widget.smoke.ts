@@ -2,10 +2,12 @@
 
 import { expect, test } from "@playwright/test";
 import { Array, Schema, String } from "effect";
-import { Snapshot } from "#shared/schema";
 import { challengeOrigin } from "turnstile/playwright";
 import { widgetTimeout } from "./constants";
 import { pageText } from "./errors";
+
+// Check the wire format independently of the UI and its Turnstile dependency.
+const Snapshot = Schema.Struct({ refresh: Schema.Boolean, active: Schema.Array(Schema.Unknown) });
 
 const hasChallengeFrame = (frames: ReadonlyArray<{ url: () => string }>) =>
   Array.some(frames, (frame) => String.startsWith(challengeOrigin)(frame.url()));
