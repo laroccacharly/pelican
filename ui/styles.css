@@ -131,6 +131,7 @@ header p {
   display: flex;
   justify-content: center;
   min-height: 65px;
+  margin-top: 14px;
 }
 header [role="alert"] {
   font: inherit;
