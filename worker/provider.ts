@@ -1,4 +1,4 @@
-import { Context, type Effect } from "effect";
+import { Context, type Effect, Schema } from "effect";
 import type { Model } from "#shared/schema";
 import { prompt } from "#shared/constants";
 import type { ProviderError } from "./errors";
@@ -11,7 +11,15 @@ export const parameters = (model: Model) => ({
   stream: true,
   stream_options: { include_usage: true },
 });
-export type Parameters = ReturnType<typeof parameters>;
+export const Parameters = Schema.Struct({
+  model: Schema.String,
+  messages: Schema.Array(Schema.Struct({ role: Schema.String, content: Schema.String })),
+  max_tokens: Schema.Number,
+  reasoning: Schema.optional(Schema.Struct({ effort: Schema.String })),
+  stream: Schema.Boolean,
+  stream_options: Schema.Struct({ include_usage: Schema.Boolean }),
+});
+export type Parameters = typeof Parameters.Type;
 export interface Completion {
   text: string;
   thinking: number | null;

@@ -96,13 +96,43 @@ for (const viewport of viewports) {
   });
 }
 
+const submission = (page: Page) =>
+  page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/evals"));
+
+const latest = async (request: APIRequestContext) => {
+  const response = await request.get("/api/evals");
+  return (await response.json()).rows[0];
+};
+
+test("a drawing survives closing the submitting context", async ({ browser, page, request }) => {
+  await routeTurnstile(page);
+  await page.goto("/");
+  await expect(page.getByText("Choose a model to draw the first pelican.")).toBeVisible();
+  await page.getByRole("combobox").fill("slow");
+  await page.getByRole("option", { name: /Slow/ }).click();
+  const accepted = submission(page);
+  await page.getByRole("button", { name: "Generate" }).click();
+  const response = await accepted;
+  expect(response.status()).toBe(202);
+  const { id, rows } = await response.json();
+  expect(rows[0]).toMatchObject({ id, model: "test/slow", elapsed: null, error: null, svg: null });
+  await page.context().close();
+
+  const visitor = await browser.newPage();
+  await routeTurnstile(visitor);
+  await visitor.goto("/");
+  await expect(visitor.locator("article")).toContainText("Drawing…");
+  await expect.poll(() => latest(request)).toMatchObject({ id, svg: expect.stringContaining("<svg") });
+  await expect(visitor.getByRole("img", { name: "Pelican by Test: Slow" })).toBeVisible({ timeout: 7000 });
+  await visitor.close();
+});
+
 test("Turnstile, gallery, repeat runs and the global five-attempt window", async ({
   page,
   request,
 }) => {
   await routeTurnstile(page);
   await page.goto("/");
-  await expect(page.getByText("Choose a model to draw the first pelican.")).toBeVisible();
   const widget = fakeWidget(page);
   await expect.poll(async () => (await widget.renders()).length).toBe(1);
   expect((await widget.renders())[0]).toMatchObject({
@@ -110,12 +140,16 @@ test("Turnstile, gallery, repeat runs and the global five-attempt window", async
     action: "generate",
     theme: "light",
   });
+  const prior = await page.locator("article").count();
   const generate = page.getByRole("button", { name: "Generate" });
   await expect(generate).toBeDisabled();
   const search = page.getByRole("combobox");
   await search.fill("bird");
   await page.getByRole("option", { name: /Bird/ }).click();
   await generate.click();
+  await expect.poll(() => latest(request)).toMatchObject({ model: "test/bird", cost: 0.0123 });
+  await page.reload();
+  await pickModel(page);
   const card = page.locator("article").first();
   await expect(card).toContainText("$0.0123");
   await expect(card).toContainText("120");
@@ -124,17 +158,27 @@ test("Turnstile, gallery, repeat runs and the global five-attempt window", async
   await expect(page.getByRole("dialog").getByRole("img")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  const submitted = submission(page);
   await generate.click();
-  await expect(page.locator("article img")).toHaveCount(2);
+  expect((await submitted).status()).toBe(202);
   await submit(request, "test/broken");
   await submit(request, "test/error");
+  await expect.poll(async () => {
+    const response = await request.get("/api/evals");
+    return (await response.json()).rows.filter((row: { elapsed: number | null }) => row.elapsed === null);
+  }).toHaveLength(0);
   await page.reload();
+  await expect(page.getByRole("img", { name: "Pelican by Test: Bird" })).toHaveCount(2);
+
   await expect(card).toContainText("Provider offline.");
   await expect(page.locator("article").nth(1)).toContainText("No valid SVG");
-  // OpenRouter's failure gave its slot back: three of five are used, so two of three more fit.
-  await expect(page.getByText("2 of 5 generations left")).toBeVisible();
-  const responses = await Promise.all([submit(request, "test/bird"), submit(request, "test/bird"), submit(request, "test/bird")]);
-  expect(responses.map((r) => r.status()).sort((a, b) => a - b)).toEqual([200, 200, 429]);
+  // Only the two Birds and the broken SVG count here, even when this test runs alone.
+  const remaining = 2 - prior;
+  await expect(page.getByText(`${remaining} of 5 generations left`)).toBeVisible();
+  const attempts = Array.from({ length: remaining + 1 }, () => submit(request, "test/bird"));
+  const responses = await Promise.all(attempts);
+  expect(responses.filter((r) => r.status() === 202)).toHaveLength(remaining);
+  expect(responses.filter((r) => r.status() === 429)).toHaveLength(1);
   await page.setViewportSize({ width: 375, height: 800 });
   await page.reload();
   await expect(page.locator("article")).toHaveCount(6);

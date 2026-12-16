@@ -3,7 +3,7 @@
 // stays in the public gallery. The same token sent again is then refused as spent. Only the browser talks to the app,
 // so the host resolver rules reach every request.
 
-import { expect, test, type Page, type Response } from "@playwright/test";
+import { expect, test, type Response } from "@playwright/test";
 import { pageText } from "./errors";
 
 // The parts of the Worker's answers the test reads.
@@ -29,38 +29,32 @@ const resubmit = (submission: Submission) =>
   `fetch("/api/evals", { method: "POST", body: ${JSON.stringify(JSON.stringify(submission))} })
     .then(async (response) => ({ status: response.status, ...(await response.json()) }))`;
 
-const newRow = (before: Gallery, after: Gallery) => {
-  const seen = new Set(before.rows.map((row) => row.id));
-  return after.rows.find((row) => !seen.has(row.id));
-};
-
-const loadGallery = async (page: Page) => {
-  const response = page.waitForResponse(isGallery("GET"));
+test("a real drawing survives closing the submitting tab", async ({ page, context }) => {
   await page.goto("/");
-  return (await (await response).json()) as Gallery;
-};
-
-test("a person passes the real check, and the Worker draws a real pelican", async ({ page }) => {
-  const before = await loadGallery(page);
   await expect(page.getByText(/generations? left|Daily limit reached/)).toBeVisible();
   test.skip(await page.getByText(pageText.limitReached).isVisible(), "the daily limit is reached, so no widget shows");
 
   // oxlint-disable-next-line effecttsgo/global-console -- tells the person at the terminal what to do
   console.log("In the browser window: pick a model, solve the check if one shows, then press Generate.");
-  // The Worker answers once the drawing is done, which the test's own timeout bounds.
-  const generated = await page.waitForResponse(isGallery("POST"), { timeout: 0 });
-  const submission = generated.request().postDataJSON() as Submission;
-  expect(generated.status()).toBe(200);
-
-  const row = newRow(before, (await generated.json()) as Gallery);
+  const accepted = await page.waitForResponse(isGallery("POST"), { timeout: 0 });
+  const submission = accepted.request().postDataJSON() as Submission;
+  expect(accepted.status()).toBe(202);
+  const { id } = (await accepted.json()) as { id: number };
+  expect(id).toEqual(expect.any(Number));
+  const visitor = await context.newPage();
+  await page.close();
+  const finished = visitor.waitForResponse(async (response) => {
+    if (!isGallery("GET")(response) || !response.ok()) return false;
+    const gallery = (await response.json()) as Gallery;
+    const row = gallery.rows.find((entry) => entry.id === id);
+    return !!(row?.svg || row?.error);
+  }, { timeout: 0 });
+  await visitor.goto("/");
+  const gallery = (await (await finished).json()) as Gallery;
+  const row = gallery.rows.find((entry) => entry.id === id);
   expect(row).toMatchObject({ error: null, svg: expect.stringContaining("<svg") });
-  if (row === undefined) return;
-  // oxlint-disable-next-line effecttsgo/global-console -- says what was drawn
-  console.log(`Drew pelican #${row.id} with ${submission.model}.`);
-
-  await page.reload();
-  await expect(page.getByRole("img", { name: `Pelican by ${row.name}` }).first()).toBeVisible();
-  expect(await page.evaluate(resubmit(submission))).toEqual({
+  await expect(visitor.getByRole("img", { name: `Pelican by ${row?.name}` }).first()).toBeVisible();
+  expect(await visitor.evaluate(resubmit(submission))).toEqual({
     status: 403,
     error: expect.stringContaining(pageText.verificationFailed),
   });

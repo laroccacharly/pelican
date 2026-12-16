@@ -38,7 +38,7 @@ export class LoadGallery extends Command.Service<LoadGallery>()("LoadGallery", {
         return client.execute(request).pipe(
           Effect.flatMap(
             Effect.fnUntraced(function* (response) {
-              if (response.status !== 200)
+              if (response.status !== 200 && response.status !== 202)
                 return Message.Failed({
                   message: (yield* HttpClientResponse.schemaBodyJson(Problem)(response)).error,
                 });
@@ -48,7 +48,7 @@ export class LoadGallery extends Command.Service<LoadGallery>()("LoadGallery", {
               });
             }),
           ),
-          Effect.timeout(Duration.seconds(submission ? 340 : 20)),
+          Effect.timeout(Duration.seconds(submission ? 45 : 20)),
           Effect.orElseSucceed(() =>
             Message.Failed({
               message: "Could not reach Pelican. Refresh the gallery to check the result.",

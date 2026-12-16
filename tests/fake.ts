@@ -16,6 +16,7 @@ export const fake = Layer.succeed(
   OpenRouter.of({
     catalog: Effect.succeed([
       model,
+      { ...model, value: "test/slow", label: "Test: Slow" },
       { ...model, value: "test/broken", label: "Test: Broken" },
       { ...model, value: "test/error", label: "Test: Error" },
     ]),
@@ -28,6 +29,6 @@ export const fake = Layer.succeed(
             output: 345,
             cost: 0.0123,
             error: null,
-          }).pipe(Effect.delay("100 millis")),
+          }).pipe(Effect.delay(input.model === "test/slow" ? "2 seconds" : "100 millis")),
   }),
 );
