@@ -1,4 +1,3 @@
-import type { Queues } from "@alchemy.run/cloudflare";
 import { Config, Effect, Layer, Schedule } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { verifyRequest } from "turnstile/server";
@@ -24,7 +23,9 @@ const list = Effect.gen(function* () {
   return json(yield* gallery(before));
 });
 
-const generate = (queue: Queues.WriteQueueClient) => Effect.gen(function* () {
+type Dispatch<R> = (id: number) => Effect.Effect<void, unknown, R>;
+
+const generate = <R>(dispatch: Dispatch<R>) => Effect.gen(function* () {
   const body = yield* HttpServerRequest.schemaBodyJson(Submission);
   yield* verifyRequest(body.token, turnstileAction);
   const catalog = yield* (yield* OpenRouter).catalog;
@@ -33,18 +34,19 @@ const generate = (queue: Queues.WriteQueueClient) => Effect.gen(function* () {
   const id = yield* reserve(model);
   if (id === undefined)
     return yield* problem(429, "All five generations have been used in the last 24 hours.");
-  yield* queue.send({ id }).pipe(
+  yield* dispatch(id).pipe(
     Effect.timeout("3 seconds"),
+    Effect.sandbox,
     Effect.retry({ times: 2, schedule: Schedule.exponential("250 millis") }),
     Effect.catch(() => dispatchFailed(id)),
   );
   return json({ ...(yield* gallery(Number.MAX_SAFE_INTEGER)), id }, 202);
 });
 
-export const routes = (queue: Queues.WriteQueueClient) => Layer.mergeAll(
+export const routes = <R>(dispatch: Dispatch<R>) => Layer.mergeAll(
   HttpRouter.add("GET", "/health", health),
   HttpRouter.add("GET", "/api/evals", list),
-  HttpRouter.add("POST", "/api/evals", generate(queue)),
+  HttpRouter.add("POST", "/api/evals", generate(dispatch)),
   HttpRouter.add(
     "GET",
     "/api/models",

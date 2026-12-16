@@ -66,7 +66,13 @@ export const Picker = (h: H, m: typeof State.Type) => {
 };
 const picture = (h: H, row: Evaluation) =>
   h.img.attr("src", image(row)).attr("alt", `Pelican by ${row.name}`);
-export const Card = (h: H, row: Evaluation) => {
+export const Card = (h: H, row: Evaluation, m: typeof State.Type) => {
+  const pending = row.elapsed === null && !row.error;
+  const progress = m.active.find((item) => item.id === row.id);
+  const started = row.started ?? progress?.started;
+  // Anchor elapsed time to the server clock, not the visitor's wall clock.
+  const now = (m.gallery?.asOf ?? 0) + (m.now - m.checked);
+  const elapsed = pending && started ? Math.max(0, now - started) : row.elapsed;
   const metric = (label: string, value: string) => h.div(h.dt(label), h.dd(value));
   return h.article
     .key(String(row.id))
@@ -78,9 +84,11 @@ export const Card = (h: H, row: Evaluation) => {
       h.code(row.model),
       h.dl(
         metric("Cost", money(row.cost)),
-        metric("Time", row.elapsed === null ? "—" : seconds(row.elapsed)),
-        metric("Thinking tokens", count(row.thinking)),
-        metric("Output tokens", count(row.output)),
+        metric("Time", elapsed === null ? "—" : seconds(elapsed)),
+        pending
+          ? metric("Est. tokens", progress?.estimate ? count(progress.estimate) : "—")
+          : metric("Thinking tokens", count(row.thinking)),
+        pending ? undefined : metric("Output tokens", count(row.output)),
       ),
       h.time(time(row.created)),
     );

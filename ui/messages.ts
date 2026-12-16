@@ -1,8 +1,13 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { Catalog, Gallery, Evaluation } from "#shared/schema";
+import { Catalog, Gallery, Evaluation, Progress, Snapshot } from "#shared/schema";
 
 export const State = Schema.Struct({
+  active: Schema.Array(Progress),
+  connected: Schema.Boolean,
+  loading: Schema.Boolean,
+  dirty: Schema.Boolean,
+  checked: Schema.Number,
   models: Catalog,
   modelsFailed: Schema.Boolean,
   gallery: Schema.NullOr(Gallery),
@@ -18,8 +23,10 @@ export const State = Schema.Struct({
 });
 
 export const Message = UiSchema.TaggedEnum({
+  Snapshot: { snapshot: Snapshot },
+  Disconnected: {},
   LoadedModels: { models: Catalog },
-  LoadedGallery: { gallery: Gallery, append: Schema.Boolean },
+  LoadedGallery: { gallery: Gallery, append: Schema.Boolean, received: Schema.Number },
   Failed: { message: Schema.String },
   ModelsFailed: {},
   Opened: {},

@@ -27,10 +27,11 @@ export interface Completion {
   cost: number | null;
   error: string | null;
 }
+export type Report = (estimate: number) => Effect.Effect<void>;
 export class OpenRouter extends Context.Service<
   OpenRouter,
   {
     readonly catalog: Effect.Effect<ReadonlyArray<Model>, ProviderError>;
-    readonly generate: (input: Parameters) => Effect.Effect<Completion, ProviderError>;
+    readonly generate: (input: Parameters, report?: Report) => Effect.Effect<Completion, ProviderError>;
   }
 >()("pelican/OpenRouter") {}

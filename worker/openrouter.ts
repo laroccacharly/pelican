@@ -1,10 +1,10 @@
-import { Config, Duration, Effect, Layer, Schedule, Schema, Stream } from "effect";
+import { Clock, Config, Duration, Effect, Layer, Schedule, Schema, Stream } from "effect";
 import { Sse } from "effect/encoding";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { catalog, Models } from "./catalog";
-import { maxRetryAfter, openRouter, requestTimeout, retries, retryDelay } from "./constants";
+import { charactersPerToken, progressInterval, maxRetryAfter, openRouter, requestTimeout, retries, retryDelay } from "./constants";
 import { failed, interrupted, ProviderError, refused } from "./errors";
-import { OpenRouter, type Completion, type Parameters } from "./provider";
+import { OpenRouter, type Completion, type Parameters, type Report } from "./provider";
 
 const nullableNumber = Schema.optional(Schema.NullOr(Schema.Number));
 const nullableText = Schema.optional(Schema.NullOr(Schema.String));
@@ -13,7 +13,7 @@ const Chunk = Schema.Struct({
   choices: Schema.optional(
     Schema.Array(
       Schema.Struct({
-        delta: Schema.optional(Schema.Struct({ content: nullableText })),
+        delta: Schema.optional(Schema.Struct({ content: nullableText, reasoning: nullableText })),
         finish_reason: nullableText,
         error: Schema.optional(Schema.Unknown),
       }),
@@ -58,9 +58,11 @@ const refusal = (response: HttpClientResponse.HttpClientResponse) =>
     Effect.map((reason): Completion => ({ ...empty, error: refused(response.status, reason) })),
   );
 
-export const completion = (body: Stream.Stream<Uint8Array, unknown>) =>
+export const completion = (body: Stream.Stream<Uint8Array, unknown>, report?: Report) =>
   Effect.gen(function* () {
     let done = false;
+    let characters = 0;
+    let next = 0;
     const result = yield* body.pipe(
       Stream.decodeText,
       Stream.pipeThroughChannel(Sse.decode()),
@@ -69,7 +71,17 @@ export const completion = (body: Stream.Stream<Uint8Array, unknown>) =>
         return !done;
       }),
       Stream.mapEffect((event) => parse(event.data)),
-      Stream.runFold(() => empty, collect),
+      Stream.runFoldEffect(() => empty, Effect.fnUntraced(function* (result, chunk) {
+        const delta = chunk.choices?.[0]?.delta;
+        // Estimate from streamed text lengths. Never retain reasoning or count frames as tokens.
+        characters += (delta?.reasoning?.length ?? 0) + (delta?.content?.length ?? 0);
+        const now = yield* Clock.currentTimeMillis;
+        if (report && (delta?.reasoning || delta?.content) && now >= next) {
+          next = now + progressInterval;
+          yield* report(Math.ceil(characters / charactersPerToken));
+        }
+        return collect(result, chunk);
+      })),
     );
     return done || result.error ? result : { ...result, error: interrupted };
   });
@@ -97,14 +109,14 @@ export const live = Layer.effect(
       Effect.timeout(Duration.millis(requestTimeout)),
       Effect.mapError(() => new ProviderError({ message: "Model catalog unavailable." })),
     );
-    const generate = (input: Parameters) =>
+    const generate = (input: Parameters, report?: Report) =>
       HttpClientRequest.post(openRouter + "/chat/completions").pipe(
         HttpClientRequest.bearerToken(key),
         HttpClientRequest.bodyJsonUnsafe(input),
         retrying("response-only").execute,
         Effect.flatMap((response) =>
           response.status === 200
-            ? completion(response.stream)
+            ? completion(response.stream, report)
             : refusal(response),
         ),
         Effect.mapError(() => new ProviderError({ message: failed })),

@@ -14,6 +14,7 @@ const metric = Schema.NullOr(Schema.Number);
 export const Evaluation = Schema.Struct({
   id: Schema.Number,
   created: Schema.Number,
+  started: metric,
   model: Schema.String,
   name: Schema.String,
   svg: Schema.NullOr(Schema.String),
@@ -24,8 +25,19 @@ export const Evaluation = Schema.Struct({
   elapsed: metric,
 });
 export type Evaluation = typeof Evaluation.Type;
+export const Progress = Schema.Struct({
+  id: Schema.Int,
+  started: Schema.Number,
+  estimate: Schema.Int,
+});
+export type Progress = typeof Progress.Type;
+export const Snapshot = Schema.Struct({
+  active: Schema.Array(Progress),
+  refresh: Schema.Boolean,
+});
 export const Gallery = Schema.Struct({
   rows: Schema.Array(Evaluation),
+  asOf: Schema.Number,
   more: Schema.Boolean,
   total: Schema.Number,
   remaining: Schema.Number,

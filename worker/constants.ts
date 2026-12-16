@@ -1,5 +1,8 @@
 export const day = 86_400_000;
-export const queueTimeout = 60_000;
+export const publishTimeout = "750 millis";
+export const progressInterval = 1000;
+export const charactersPerToken = 4;
+export const stallGrace = 60_000;
 export const generationTimeout = 300_000;
 export const requestTimeout = 15_000;
 export const maxTokens = 32_768;

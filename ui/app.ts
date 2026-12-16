@@ -4,7 +4,7 @@ import { Html } from "effect/ui/html";
 import { Picker, Card, Preview, time, seconds } from "./views";
 import { TurnstileWidget, WidgetEvent } from "turnstile/ui";
 import { dailyLimit, prompt, turnstileAction } from "#shared/constants";
-import { LoadGallery, LoadModels } from "./api";
+import { LoadGallery, LoadModels, updates } from "./api";
 import { Message as M, State } from "./messages";
 
 const widgetMessage = WidgetEvent.$match({
@@ -12,6 +12,22 @@ const widgetMessage = WidgetEvent.$match({
   Expired: () => M.TokenExpired(),
   Failed: () => M.VerificationFailed(),
 });
+
+type Gallery = NonNullable<typeof State.Type.gallery>;
+const mergeGallery = (previous: Gallery | null, gallery: Gallery, append: boolean) => {
+  if (!previous) return gallery;
+  if (append) return { ...gallery, rows: [...previous.rows, ...gallery.rows] };
+  const oldest = gallery.rows.at(-1)?.id ?? 0;
+  const older = previous.rows.filter((row) => row.id < oldest);
+  return older.length ? { ...gallery, rows: [...gallery.rows, ...older], more: previous.more } : gallery;
+};
+
+// Cross a reconciliation boundary once, even when the previous GET failed.
+const due = (m: typeof State.Type, now: number) => {
+  const interval = m.connected ? 30_000 : 5_000;
+  const period = (time: number) => Math.floor((time - m.checked) / interval);
+  return period(now) > period(m.now);
+};
 
 const ticks = Stream.tick("1 second").pipe(
   Stream.mapEffect(() => Clock.currentTimeMillis),
@@ -21,6 +37,11 @@ export const App = Html.component({ name: "Pelican", model: State, message: M })
   .make({
     init: ($) =>
       $.set({
+        active: [],
+        connected: false,
+        loading: true,
+        dirty: false,
+        checked: 0,
         models: [],
         modelsFailed: false,
         gallery: null,
@@ -36,38 +57,44 @@ export const App = Html.component({ name: "Pelican", model: State, message: M })
       })
         .run(LoadGallery.make({}))
         .run(LoadModels.make({})),
-    subscriptions: () => [Subscription.make("clock", ticks)],
+    subscriptions: () => [Subscription.make("clock", ticks), Subscription.make("updates", updates)],
     update: {
+      Snapshot: ($, { snapshot }) => {
+        const refresh = snapshot.refresh || !$.model.connected;
+        const live = { active: snapshot.active, connected: true };
+        if (!refresh) return $.evolve(live);
+        // Never race a submission or pagination with a background refresh.
+        if ($.model.loading) return $.evolve({ ...live, dirty: true });
+        return $.evolve({ ...live, loading: true, dirty: false }).run(LoadGallery.make({}));
+      },
+      Disconnected: ($) => $.evolve({ connected: false }),
       Tick: ($, { now }) => {
         const gallery = $.model.gallery;
         if ($.model.started !== null) return $.evolve({ now, started: $.model.started || now });
         const pending = gallery?.rows.some((row) => row.elapsed === null && !row.error);
-        if (pending && now - $.model.now >= 5000)
-          return $.evolve({ now }).run(LoadGallery.make({}));
-        if (
-          gallery?.remaining === 0 &&
-          gallery.next !== null &&
-          now >= gallery.next &&
-          $.model.now < gallery.next
-        )
-          return $.evolve({ now }).run(LoadGallery.make({}));
-        return $.model.now === 0 ? $.evolve({ now }) : $.model;
+        const reconcile = (pending || !$.model.connected) && due($.model, now);
+        const quotaReset = gallery?.remaining === 0 && gallery.next !== null &&
+          now >= gallery.next && $.model.now < gallery.next;
+        if (!$.model.loading && ($.model.dirty || reconcile || quotaReset))
+          return $.evolve({ now, loading: true, dirty: false }).run(LoadGallery.make({}));
+        return pending || $.model.now === 0 ? $.evolve({ now }) : $.model;
       },
       LoadedModels: ($, { models }) => $.evolve({ models, modelsFailed: false }),
       ModelsFailed: ($) => $.evolve({ modelsFailed: true }),
-      LoadedGallery: ($, { gallery, append }) =>
+      LoadedGallery: ($, { gallery, append, received }) =>
         $.evolve({
-          gallery: append
-            ? { ...gallery, rows: [...($.model.gallery?.rows ?? []), ...gallery.rows] }
-            : gallery,
+          loading: false,
+          now: received,
+          checked: received,
+          gallery: mergeGallery($.model.gallery, gallery, append),
           // The widget is gone once the window is full, and its token with it.
           token: gallery.remaining === 0 ? null : $.model.token,
           started: null,
           error: "",
         }),
-      Failed: ($, { message }) => $.evolve({ error: message, started: null }),
-      Reload: ($) => $.evolve({ error: "" }).run(LoadGallery.make({})).run(LoadModels.make({})),
-      More: ($) => $.run(LoadGallery.make({ before: $.model.gallery?.rows.at(-1)?.id })),
+      Failed: ($, { message }) => $.evolve({ error: message, started: null, loading: false }),
+      Reload: ($) => $.evolve({ error: "", loading: true }).run(LoadGallery.make({})).run(LoadModels.make({})),
+      More: ($) => $.evolve({ loading: true }).run(LoadGallery.make({ before: $.model.gallery?.rows.at(-1)?.id })),
       Opened: ($) => $.evolve({ open: true }),
       Closed: ($) => $.evolve({ open: false }),
       Typed: ($, { text }) =>
@@ -90,14 +117,14 @@ export const App = Html.component({ name: "Pelican", model: State, message: M })
       Generated: ($) =>
         !$.model.selected || $.model.token === null
           ? $.model
-          : $.evolve({ started: 0, error: "", token: null }).run(
+          : $.evolve({ started: 0, loading: true, error: "", token: null }).run(
               LoadGallery.make({ submission: { model: $.model.selected, token: $.model.token } }),
             ),
       Preview: ($, { row }) => $.evolve({ preview: row }),
     },
     view: (h, m) => {
       const gallery = m.gallery;
-      const busy = h.isRunning(LoadGallery);
+      const busy = m.loading;
       const pending = m.started !== null;
       const full = gallery?.remaining === 0;
       return h.div.class("page").children(
@@ -144,7 +171,7 @@ export const App = Html.component({ name: "Pelican", model: State, message: M })
                 .attr("role", "alert")
                 .children(
                   m.error || "Could not load OpenRouter models. ",
-                  h.button.on("click", M.Reload()).children("Refresh"),
+                  h.button.disabled(busy).on("click", M.Reload()).children("Refresh"),
                 )
             : undefined,
         ),
@@ -168,7 +195,7 @@ export const App = Html.component({ name: "Pelican", model: State, message: M })
                   h.h3(m.text),
                 )
               : undefined,
-            gallery?.rows.map((row) => Card(h, row)),
+            gallery?.rows.map((row) => Card(h, row, m)),
           ),
           gallery?.total === 0 && !pending
             ? h.p.class("empty").children("Choose a model to draw the first pelican.")

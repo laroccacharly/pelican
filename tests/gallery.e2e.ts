@@ -106,6 +106,21 @@ const latest = async (request: APIRequestContext) => {
 
 test("a drawing survives closing the submitting context", async ({ browser, page, request }) => {
   await routeTurnstile(page);
+  const visitor = await browser.newPage();
+  await routeTurnstile(visitor);
+  // Force a transport loss without unmounting the app or replacing the real socket.
+  await visitor.addInitScript(() => {
+    window.WebSocket = class extends WebSocket {
+      constructor(url: string | URL, protocols?: string | string[]) {
+        super(url, protocols);
+        window.addEventListener("drop-socket", () => this.close(), { once: true });
+      }
+    };
+  });
+  const frames: string[] = [];
+  visitor.on("websocket", (socket) => socket.on("framereceived", ({ payload }) => frames.push(String(payload))));
+  await visitor.goto("/");
+  await expect.poll(() => frames.length).toBeGreaterThan(0);
   await page.goto("/");
   await expect(page.getByText("Choose a model to draw the first pelican.")).toBeVisible();
   await page.getByRole("combobox").fill("slow");
@@ -118,12 +133,22 @@ test("a drawing survives closing the submitting context", async ({ browser, page
   expect(rows[0]).toMatchObject({ id, model: "test/slow", elapsed: null, error: null, svg: null });
   await page.context().close();
 
-  const visitor = await browser.newPage();
-  await routeTurnstile(visitor);
-  await visitor.goto("/");
-  await expect(visitor.locator("article")).toContainText("Drawing…");
-  await expect.poll(() => latest(request)).toMatchObject({ id, svg: expect.stringContaining("<svg") });
+  const pending = visitor.locator("article");
+  await expect(pending).toContainText("Drawing…");
+  await expect(pending).toContainText("Est. tokens36");
+  await expect(pending).toContainText(/Time[1-9]\.\d s/);
+  await visitor.reload();
+  await expect(pending).toContainText(/Est. tokens(36|56)/);
+  const reconnect = visitor.waitForEvent("websocket", { timeout: 5000 });
+  await visitor.evaluate(() => window.dispatchEvent(new Event("drop-socket")));
+  await reconnect;
+  await expect(pending).toContainText(/Est. tokens(56|71)/);
+  expect(frames.join("")).not.toContain("private");
+  expect(frames.join("")).not.toContain("svg");
   await expect(visitor.getByRole("img", { name: "Pelican by Test: Slow" })).toBeVisible({ timeout: 7000 });
+  expect(await latest(request)).toMatchObject({ id, svg: expect.stringContaining("<svg") });
+  await expect(pending).toContainText("Output tokens345");
+  await expect(pending).not.toContainText("Est. tokens");
   await visitor.close();
 });
 
@@ -175,12 +200,15 @@ test("Turnstile, gallery, repeat runs and the global five-attempt window", async
   // Only the two Birds and the broken SVG count here, even when this test runs alone.
   const remaining = 2 - prior;
   await expect(page.getByText(`${remaining} of 5 generations left`)).toBeVisible();
+  // The last job runs with no gallery sockets at all.
+  await page.goto("about:blank");
   const attempts = Array.from({ length: remaining + 1 }, () => submit(request, "test/bird"));
   const responses = await Promise.all(attempts);
   expect(responses.filter((r) => r.status() === 202)).toHaveLength(remaining);
   expect(responses.filter((r) => r.status() === 429)).toHaveLength(1);
+  await expect.poll(() => latest(request)).toMatchObject({ model: "test/bird", cost: 0.0123 });
   await page.setViewportSize({ width: 375, height: 800 });
-  await page.reload();
+  await page.goto("/");
   await expect(page.locator("article")).toHaveCount(6);
   await expect(page.getByText(/Daily limit reached/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);

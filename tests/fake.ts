@@ -1,4 +1,5 @@
-import { Effect, Layer } from "effect";
+import { completion } from "../worker/openrouter";
+import { Effect, Layer, Stream } from "effect";
 import { OpenRouter } from "../worker/provider";
 import { ProviderError } from "../worker/errors";
 
@@ -11,6 +12,17 @@ const model = {
 };
 const svg =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="35" fill="orange"/><script>alert(1)</script></svg>';
+const slow = Stream.make(
+  { choices: [{ delta: { reasoning: "private reasoning ".repeat(8) } }] },
+  { choices: [{ delta: { content: svg.slice(0, 80) } }] },
+  { choices: [{ delta: { content: svg.slice(80) } }] },
+  { choices: [], usage: { completion_tokens: 465, completion_tokens_details: { reasoning_tokens: 120 }, cost: 0.0123 } },
+).pipe(
+  Stream.mapEffect((chunk) => Effect.succeed(JSON.stringify(chunk)).pipe(Effect.delay("1100 millis"))),
+  Stream.concat(Stream.make("[DONE]")),
+  Stream.map((data) => new TextEncoder().encode(`data: ${data}\n\n`)),
+);
+
 export const fake = Layer.succeed(
   OpenRouter,
   OpenRouter.of({
@@ -20,15 +32,16 @@ export const fake = Layer.succeed(
       { ...model, value: "test/broken", label: "Test: Broken" },
       { ...model, value: "test/error", label: "Test: Error" },
     ]),
-    generate: (input) =>
-      input.model === "test/error"
-        ? Effect.fail(new ProviderError({ message: "Provider offline." }))
-        : Effect.succeed({
-            text: input.model === "test/broken" ? "oops" : svg,
-            thinking: 120,
-            output: 345,
-            cost: 0.0123,
-            error: null,
-          }).pipe(Effect.delay(input.model === "test/slow" ? "2 seconds" : "100 millis")),
+    generate: (input, report) => {
+      if (input.model === "test/slow") return completion(slow, report).pipe(Effect.orDie);
+      if (input.model === "test/error") return Effect.fail(new ProviderError({ message: "Provider offline." }));
+      return Effect.succeed({
+        text: input.model === "test/broken" ? "oops" : svg,
+        thinking: 120,
+        output: 345,
+        cost: 0.0123,
+        error: null,
+      }).pipe(Effect.delay("100 millis"));
+    },
   }),
 );

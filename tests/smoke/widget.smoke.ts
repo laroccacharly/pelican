@@ -1,13 +1,22 @@
 // Cloudflare takes a headless browser for a bot, so this stops at what a bot gets: a real widget to solve.
 
 import { expect, test } from "@playwright/test";
-import { Array, String } from "effect";
+import { Array, Schema, String } from "effect";
+import { Snapshot } from "#shared/schema";
 import { challengeOrigin } from "turnstile/playwright";
 import { widgetTimeout } from "./constants";
 import { pageText } from "./errors";
 
 const hasChallengeFrame = (frames: ReadonlyArray<{ url: () => string }>) =>
   Array.some(frames, (frame) => String.startsWith(challengeOrigin)(frame.url()));
+
+test("the gallery receives a live snapshot", async ({ page }) => {
+  const frame = page.waitForEvent("websocket", (ws) => new URL(ws.url()).pathname === "/api/live")
+    .then((ws) => ws.waitForEvent("framereceived", ({ payload }) => payload !== "pong"));
+  await page.goto("/");
+  const snapshot = Schema.decodeUnknownSync(Schema.fromJsonString(Snapshot))((await frame).payload);
+  expect(snapshot.refresh).toBe(true);
+});
 
 test("the page loads Cloudflare's widget", async ({ page }) => {
   await page.goto("/");
