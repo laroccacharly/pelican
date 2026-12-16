@@ -5,8 +5,9 @@ import { turnstileAction } from "#shared/constants";
 import { Submission } from "#shared/schema";
 import { dispatchFailed, gallery, reserve } from "./evals";
 import { OpenRouter } from "./provider";
+import { invalidPage } from "./errors";
 
-const json = (body: unknown, status = 200) =>
+export const json = (body: unknown, status = 200) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
 export const problem = (status: number, error: string) => Effect.succeed(json({ error }, status));
 
@@ -15,12 +16,14 @@ const health = Effect.map(Effect.orDie(Config.String("DEPLOY_VERSION")), (versio
   json({ status: "ok", version }),
 );
 
-const list = Effect.gen(function* () {
+const parsePage = (raw: string | null) => (raw === null ? 1 : Number(raw));
+
+// Serves `?page=N`, 1 when omitted.
+export const paged = <E, R>(load: (page: number) => Effect.Effect<unknown, E, R>) => Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
-  const cursor = new URL(request.url, "https://pelican.local").searchParams.get("before");
-  const before = cursor === null ? Number.MAX_SAFE_INTEGER : Number(cursor);
-  if (!Number.isSafeInteger(before) || before <= 0) return yield* problem(400, "Invalid cursor.");
-  return json(yield* gallery(before));
+  const page = parsePage(new URL(request.url, "https://pelican.local").searchParams.get("page"));
+  if (!Number.isSafeInteger(page) || page < 1) return yield* problem(400, invalidPage);
+  return json(yield* load(page));
 });
 
 type Dispatch<R> = (id: number) => Effect.Effect<void, unknown, R>;
@@ -40,12 +43,12 @@ const generate = <R>(dispatch: Dispatch<R>) => Effect.gen(function* () {
     Effect.retry({ times: 2, schedule: Schedule.exponential("250 millis") }),
     Effect.catch(() => dispatchFailed(id)),
   );
-  return json({ ...(yield* gallery(Number.MAX_SAFE_INTEGER)), id }, 202);
+  return json({ id }, 202);
 });
 
 export const routes = <R>(dispatch: Dispatch<R>) => Layer.mergeAll(
   HttpRouter.add("GET", "/health", health),
-  HttpRouter.add("GET", "/api/evals", list),
+  HttpRouter.add("GET", "/api/evals", paged(gallery)),
   HttpRouter.add("POST", "/api/evals", generate(dispatch)),
   HttpRouter.add(
     "GET",

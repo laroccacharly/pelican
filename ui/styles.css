@@ -108,8 +108,7 @@ header p {
   font-size: 20px;
   padding: 3px 6px 7px;
 }
-.generate,
-.more {
+.generate {
   font-weight: 600;
   background: var(--beak);
   border-radius: 9px;
@@ -177,7 +176,7 @@ header [role="alert"] button {
 .heading {
   display: flex;
   gap: 16px;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   border-bottom: 1px solid var(--line);
   margin: 60px 0 24px;
@@ -267,11 +266,42 @@ code,
   padding: 50px 0;
   color: var(--quiet);
 }
-.more {
-  display: block;
-  margin: 40px auto;
-  background: transparent;
+/* The generations still drawing, centered between the header and the gallery. */
+.current {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 24px;
+  margin-top: 48px;
+}
+.current article {
+  width: min(380px, 100%);
+}
+.title {
+  display: flex;
+  gap: 16px;
+  align-items: baseline;
+}
+.pager {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.85rem;
+  color: var(--quiet);
+  white-space: nowrap;
+}
+.pager button {
+  width: 34px;
+  height: 34px;
+  font-size: 20px;
   border: 1px solid var(--line);
+  border-radius: 50%;
+}
+.pager button:not(:disabled):hover {
+  border-color: #9d9f91;
+}
+.pager button:disabled {
+  opacity: 0.35;
 }
 .viewport {
   position: fixed;

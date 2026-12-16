@@ -9,10 +9,12 @@ import * as Deploy from "effect-lib/deploy";
 /** The OpenRouter key the Worker draws the pelicans with. */
 const OpenRouterApiKey = Credentials.secret("OPENROUTER_API_KEY", { label: "OpenRouter API key" });
 
+const AdminApiKey = Credentials.secret("PELICAN_ADMIN_API_KEY", { label: "Pelican admin API key", optional: true });
+
 Deploy.run(
   {
     app: "pelican",
-    secrets: [...Deploy.Cloudflare.deploySecrets(), OpenRouterApiKey],
+    secrets: [...Deploy.Cloudflare.deploySecrets(), OpenRouterApiKey, AdminApiKey],
     verification: Deploy.Cloudflare.workerHealth("PELICAN_URL"),
     preflight: [
       ["bun", "run", "typecheck"],

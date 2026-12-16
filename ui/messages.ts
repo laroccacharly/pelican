@@ -3,32 +3,34 @@ import { UiSchema } from "effect/ui";
 import { Catalog, Gallery, Evaluation, Progress, Snapshot } from "#shared/schema";
 
 export const State = Schema.Struct({
+  // Generations still drawing, from the WebSocket.
   active: Schema.Array(Progress),
-  connected: Schema.Boolean,
-  loading: Schema.Boolean,
-  dirty: Schema.Boolean,
-  checked: Schema.Number,
+  page: Schema.Int,
+  gallery: Schema.NullOr(Gallery),
   models: Catalog,
   modelsFailed: Schema.Boolean,
-  gallery: Schema.NullOr(Gallery),
   open: Schema.Boolean,
   text: Schema.String,
   selected: Schema.NullOr(Schema.String),
   token: Schema.NullOr(Schema.String),
   verificationFailed: Schema.Boolean,
+  submitting: Schema.Boolean,
   preview: Schema.NullOr(Evaluation),
   error: Schema.String,
-  started: Schema.NullOr(Schema.Number),
   now: Schema.Number,
+  // The server's clock minus this browser's, so elapsed times match the server.
+  skew: Schema.Number,
 });
 
 export const Message = UiSchema.TaggedEnum({
   Snapshot: { snapshot: Snapshot },
   Disconnected: {},
   LoadedModels: { models: Catalog },
-  LoadedGallery: { gallery: Gallery, append: Schema.Boolean, received: Schema.Number },
-  Failed: { message: Schema.String },
   ModelsFailed: {},
+  LoadedGallery: { gallery: Gallery, received: Schema.Number },
+  Failed: { message: Schema.String },
+  Submitted: {},
+  Paged: { page: Schema.Int },
   Opened: {},
   Closed: {},
   Typed: { text: Schema.String },
@@ -38,7 +40,6 @@ export const Message = UiSchema.TaggedEnum({
   VerificationFailed: {},
   RetriedVerification: {},
   Generated: {},
-  More: {},
   Reload: {},
   Preview: { row: Schema.NullOr(Evaluation) },
   Tick: { now: Schema.Number },

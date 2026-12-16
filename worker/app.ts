@@ -9,6 +9,7 @@ import { turnstileRejected, turnstileUnavailable } from "./errors";
 import type { OpenRouter } from "./provider";
 import type { Progress } from "#shared/schema";
 import { Updates } from "./updates";
+import { adminRoutes } from "./admin";
 import { run } from "./evals";
 import { routes, problem } from "./routes";
 
@@ -31,9 +32,7 @@ export const app = (openRouter: Layer.Layer<OpenRouter, never, HttpClient.HttpCl
           Effect.timeout(publishTimeout),
           Effect.ignoreCause,
         );
-      yield* run(id, (started, estimate) => publish({ id, started, estimate })).pipe(
-        Effect.provide(services),
-      );
+      yield* run(id, publish).pipe(Effect.provide(services));
       yield* publish(null);
     });
 
@@ -57,7 +56,8 @@ export const app = (openRouter: Layer.Layer<OpenRouter, never, HttpClient.HttpCl
         return yield* problem(426, "WebSocket required.");
       return yield* hub().fetch(request);
     }));
-    const handle = yield* HttpRouter.toHttpEffect(Layer.merge(routes(dispatch), live));
+    const refresh = Effect.suspend(() => hub().refresh()).pipe(Effect.timeout(publishTimeout), Effect.ignoreCause);
+    const handle = yield* HttpRouter.toHttpEffect(Layer.mergeAll(routes(dispatch), adminRoutes(refresh), live));
     return {
       fetch: handle.pipe(
         Effect.provide(

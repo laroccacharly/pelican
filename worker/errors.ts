@@ -1,6 +1,11 @@
 import { Data } from "effect";
 import { maxReasonLength } from "./constants";
 export class ProviderError extends Data.TaggedError("ProviderError")<{ message: string }> {}
+export const unauthorized = "Unauthorized.";
+export const invalidId = "Invalid evaluation ID.";
+export const missingEval = "Evaluation not found.";
+export const activeEval = "Evaluation is still queued or running.";
+export const invalidPage = "Invalid page.";
 export const invalidSvg = "No valid SVG returned.";
 export const interrupted = "Generation interrupted.";
 export const timedOut = "Generation timed out.";

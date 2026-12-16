@@ -1,41 +1,52 @@
-import { Clock, Duration, Effect, Schedule, Schema, Struct } from "effect";
+import { Clock, Duration, Effect, Schedule, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 import { siteKey } from "turnstile/server";
 import { dailyLimit, pageSize } from "#shared/constants";
-import type { Evaluation, Model } from "#shared/schema";
+import type { Evaluation, Model, Progress } from "#shared/schema";
 import { day, generationTimeout, stallGrace, retries, retryDelay } from "./constants";
 import { interrupted, invalidSvg, timedOut } from "./errors";
 import { OpenRouter, parameters, type Completion, Parameters } from "./provider";
 import { extract } from "./svg";
 
-export const gallery = Effect.fn("gallery")(function* (before: number) {
+export const quota = Effect.fn("quota")(function* (now: number) {
   const sql = yield* SqlClient.SqlClient;
-  const now = yield* Clock.currentTimeMillis;
-  const stalled = sql`(state='queued' AND created < ${now - stallGrace})
-    OR (state='running' AND started < ${now - generationTimeout - stallGrace})`;
-  const list = sql<Evaluation & { stalled: number }>`
-    SELECT id, created, started, model, name, svg, error, thinking, output, cost, elapsed, (${stalled}) AS stalled
-    FROM evals WHERE id < ${before} ORDER BY id DESC LIMIT ${pageSize + 1}`;
-  let results = yield* list;
-  // A gallery read also settles abandoned jobs. Only unstarted jobs get a refund.
-  if (results.some((row) => row.stalled)) {
-    yield* sql`UPDATE evals SET state='failed', error=${interrupted},
-      counted=CASE WHEN state='queued' THEN 0 ELSE counted END WHERE ${stalled}`;
-    results = yield* list;
-  }
   const [stats] = yield* sql<{ total: number; used: number; oldest: number | null }>`
- SELECT (SELECT COUNT(*) FROM evals) AS total, COUNT(*) AS used, MIN(created) AS oldest
- FROM evals WHERE created > ${now - day} AND counted = 1`;
-  const rows = results.slice(0, pageSize).map(Struct.omit(["stalled"]));
+    SELECT (SELECT COUNT(*) FROM evals) AS total, COUNT(*) AS used, MIN(created) AS oldest
+    FROM evals WHERE created > ${now - day} AND counted = 1`;
   return {
-    rows,
-    asOf: now,
-    more: results.length > pageSize,
     total: stats.total,
+    limit: dailyLimit,
+    used: stats.used,
     remaining: Math.max(0, dailyLimit - stats.used),
     next: stats.oldest === null ? null : stats.oldest + day,
-    siteKey: yield* siteKey,
   };
+});
+
+export const pageCount = (total: number) => Math.max(1, Math.ceil(total / pageSize));
+
+// Abandoned jobs never finish on their own, so a gallery read fails them. Only unstarted jobs get a refund.
+const failStalled = Effect.fn("failStalled")(function* (now: number) {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`UPDATE evals SET state='failed', error=${interrupted},
+    counted=CASE WHEN state='queued' THEN 0 ELSE counted END
+    WHERE (state='queued' AND created < ${now - stallGrace})
+      OR (state='running' AND started < ${now - generationTimeout - stallGrace})`;
+});
+
+// One page of finished evals, newest first. A page past the end shows the last one.
+export const gallery = Effect.fn("gallery")(function* (requested: number) {
+  const sql = yield* SqlClient.SqlClient;
+  const now = yield* Clock.currentTimeMillis;
+  yield* failStalled(now);
+  const finished = sql`state IN ('done','failed')`;
+  const [{ total }] = yield* sql<{ total: number }>`SELECT COUNT(*) AS total FROM evals WHERE ${finished}`;
+  const pages = pageCount(total);
+  const page = Math.min(requested, pages);
+  const rows = yield* sql<Evaluation>`
+    SELECT id, created, model, name, svg, error, thinking, output, cost, elapsed
+    FROM evals WHERE ${finished} ORDER BY id DESC LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`;
+  const { remaining, next } = yield* quota(now);
+  return { rows, page, pages, total, remaining, next, asOf: now, siteKey: yield* siteKey };
 });
 
 export const reserve = Effect.fn("reserve")(function* (model: Model) {
@@ -69,17 +80,18 @@ export const dispatchFailed = Effect.fn("dispatchFailed")(function* (id: number)
 
 const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(Parameters));
 
-type Notify = (started: number, estimate: number) => Effect.Effect<void>;
+type Notify = (progress: Progress) => Effect.Effect<void>;
 
 export const run = Effect.fn("run")(function* (id: number, notify?: Notify) {
   const router = yield* OpenRouter;
   const sql = yield* SqlClient.SqlClient;
   const start = yield* Clock.currentTimeMillis;
   // Alarms may fire more than once. Only the first claim can start a paid request.
-  const [job] = yield* sql<{ config: string }>`UPDATE evals SET state='running', started=${start}
-    WHERE id=${id} AND state='queued' RETURNING config`;
+  const [job] = yield* sql<{ config: string; model: string; name: string }>`UPDATE evals
+    SET state='running', started=${start} WHERE id=${id} AND state='queued' RETURNING config, model, name`;
   if (!job) return;
-  const report = (estimate: number) => notify?.(start, estimate) ?? Effect.void;
+  const report = (estimate: number) =>
+    notify?.({ id, model: job.model, name: job.name, started: start, estimate }) ?? Effect.void;
   yield* report(0);
   const result = yield* decode(job.config).pipe(
     Effect.flatMap((input) => router.generate(input, report)),

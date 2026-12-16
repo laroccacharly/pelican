@@ -5,21 +5,67 @@ import { Command } from "effect/ui";
 import { Catalog, Gallery, Snapshot, Submission } from "#shared/schema";
 import { Message } from "./messages";
 
+const unreachable = Message.Failed({ message: "Could not reach Pelican. Refresh the gallery to check the result." });
+const Problem = Schema.Struct({ error: Schema.String });
+const problemMessage = (response: HttpClientResponse.HttpClientResponse) =>
+  HttpClientResponse.schemaBodyJson(Problem)(response).pipe(Effect.map(({ error }) => Message.Failed({ message: error })));
+
 export class LoadModels extends Command.Service<LoadModels>()("LoadModels", { success: Message }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HttpClient.HttpClient;
       return () =>
-        client
-          .get("/api/models")
-          .pipe(
-            Effect.flatMap(HttpClientResponse.schemaBodyJson(Catalog)),
-            Effect.timeout(Duration.seconds(20)),
-            Effect.match({
-              onSuccess: (models) => Message.LoadedModels({ models }),
-              onFailure: () => Message.ModelsFailed(),
+        client.get("/api/models").pipe(
+          Effect.flatMap(HttpClientResponse.schemaBodyJson(Catalog)),
+          Effect.timeout(Duration.seconds(20)),
+          Effect.match({
+            onSuccess: (models) => Message.LoadedModels({ models }),
+            onFailure: () => Message.ModelsFailed(),
+          }),
+        );
+    }),
+  );
+}
+
+// `switch`: a newer load replaces one still running, so the page shown is always the last one asked for.
+export class LoadGallery extends Command.Service<LoadGallery>()("LoadGallery", {
+  args: { page: Schema.Int },
+  mode: "switch",
+  success: Message,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HttpClient.HttpClient;
+      return ({ page }) =>
+        client.get(`/api/evals?page=${page}`).pipe(
+          Effect.flatMap(
+            Effect.fnUntraced(function* (response) {
+              if (response.status !== 200) return yield* problemMessage(response);
+              return Message.LoadedGallery({
+                gallery: yield* HttpClientResponse.schemaBodyJson(Gallery)(response),
+                received: yield* Clock.currentTimeMillis,
+              });
             }),
-          );
+          ),
+          Effect.timeout(Duration.seconds(20)),
+          Effect.orElseSucceed(() => unreachable),
+        );
+    }),
+  );
+}
+
+export class Submit extends Command.Service<Submit>()("Submit", { args: Submission, success: Message }) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HttpClient.HttpClient;
+      return (submission) =>
+        client.execute(HttpClientRequest.post("/api/evals").pipe(HttpClientRequest.bodyJsonUnsafe(submission))).pipe(
+          Effect.flatMap((response): Effect.Effect<typeof Message.Type, unknown> =>
+            response.status === 202 ? Effect.succeed(Message.Submitted()) : problemMessage(response),
+          ),
+          Effect.timeout(Duration.seconds(45)),
+          Effect.orElseSucceed(() => unreachable),
+        );
     }),
   );
 }
@@ -39,41 +85,3 @@ export const updates = Stream.suspend(() =>
     Stream.concat(Stream.make(Message.Disconnected())),
   ),
 ).pipe(Stream.repeat(Schedule.spaced("2 seconds")));
-
-const Problem = Schema.Struct({ error: Schema.String });
-export class LoadGallery extends Command.Service<LoadGallery>()("LoadGallery", {
-  args: { before: Schema.optional(Schema.Number), submission: Schema.optional(Submission) },
-  success: Message,
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const client = yield* HttpClient.HttpClient;
-      return ({ before, submission }) => {
-        const request = submission
-          ? HttpClientRequest.post("/api/evals").pipe(HttpClientRequest.bodyJsonUnsafe(submission))
-          : HttpClientRequest.get(before ? `/api/evals?before=${before}` : "/api/evals");
-        return client.execute(request).pipe(
-          Effect.flatMap(
-            Effect.fnUntraced(function* (response) {
-              if (response.status !== 200 && response.status !== 202)
-                return Message.Failed({
-                  message: (yield* HttpClientResponse.schemaBodyJson(Problem)(response)).error,
-                });
-              return Message.LoadedGallery({
-                gallery: yield* HttpClientResponse.schemaBodyJson(Gallery)(response),
-                append: before !== undefined,
-                received: yield* Clock.currentTimeMillis,
-              });
-            }),
-          ),
-          Effect.timeout(Duration.seconds(submission ? 45 : 20)),
-          Effect.orElseSucceed(() =>
-            Message.Failed({
-              message: "Could not reach Pelican. Refresh the gallery to check the result.",
-            }),
-          ),
-        );
-      };
-    }),
-  );
-}

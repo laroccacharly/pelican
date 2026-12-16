@@ -99,10 +99,9 @@ for (const viewport of viewports) {
 const submission = (page: Page) =>
   page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/evals"));
 
-const latest = async (request: APIRequestContext) => {
-  const response = await request.get("/api/evals");
-  return (await response.json()).rows[0];
-};
+const firstPage = async (request: APIRequestContext) => (await request.get("/api/evals")).json();
+const latest = async (request: APIRequestContext) => (await firstPage(request)).rows[0];
+const finished = async (request: APIRequestContext) => (await firstPage(request)).total;
 
 test("a drawing survives closing the submitting context", async ({ browser, page, request }) => {
   await routeTurnstile(page);
@@ -127,13 +126,10 @@ test("a drawing survives closing the submitting context", async ({ browser, page
   await page.getByRole("option", { name: /Slow/ }).click();
   const accepted = submission(page);
   await page.getByRole("button", { name: "Generate" }).click();
-  const response = await accepted;
-  expect(response.status()).toBe(202);
-  const { id, rows } = await response.json();
-  expect(rows[0]).toMatchObject({ id, model: "test/slow", elapsed: null, error: null, svg: null });
+  expect((await accepted).status()).toBe(202);
   await page.context().close();
 
-  const pending = visitor.locator("article");
+  const pending = visitor.locator(".current article");
   await expect(pending).toContainText("Drawing…");
   await expect(pending).toContainText("Est. tokens36");
   await expect(pending).toContainText(/Time[1-9]\.\d s/);
@@ -146,9 +142,9 @@ test("a drawing survives closing the submitting context", async ({ browser, page
   expect(frames.join("")).not.toContain("private");
   expect(frames.join("")).not.toContain("svg");
   await expect(visitor.getByRole("img", { name: "Pelican by Test: Slow" })).toBeVisible({ timeout: 7000 });
-  expect(await latest(request)).toMatchObject({ id, svg: expect.stringContaining("<svg") });
-  await expect(pending).toContainText("Output tokens345");
-  await expect(pending).not.toContainText("Est. tokens");
+  expect(await latest(request)).toMatchObject({ model: "test/slow", svg: expect.stringContaining("<svg") });
+  await expect(pending).toHaveCount(0);
+  await expect(visitor.locator(".grid article").first()).toContainText("Output tokens345");
   await visitor.close();
 });
 
@@ -188,10 +184,7 @@ test("Turnstile, gallery, repeat runs and the global five-attempt window", async
   expect((await submitted).status()).toBe(202);
   await submit(request, "test/broken");
   await submit(request, "test/error");
-  await expect.poll(async () => {
-    const response = await request.get("/api/evals");
-    return (await response.json()).rows.filter((row: { elapsed: number | null }) => row.elapsed === null);
-  }).toHaveLength(0);
+  await expect.poll(() => finished(request)).toBe(prior + 4);
   await page.reload();
   await expect(page.getByRole("img", { name: "Pelican by Test: Bird" })).toHaveCount(2);
 
@@ -206,10 +199,23 @@ test("Turnstile, gallery, repeat runs and the global five-attempt window", async
   const responses = await Promise.all(attempts);
   expect(responses.filter((r) => r.status() === 202)).toHaveLength(remaining);
   expect(responses.filter((r) => r.status() === 429)).toHaveLength(1);
-  await expect.poll(() => latest(request)).toMatchObject({ model: "test/bird", cost: 0.0123 });
+  await expect.poll(() => finished(request)).toBe(6);
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto("/");
   await expect(page.locator("article")).toHaveCount(6);
   await expect(page.getByText(/Daily limit reached/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+
+  const headers = { authorization: "Bearer test-secret" };
+  const inspection = await request.get("/api/admin/evals", { headers });
+  expect(inspection.status()).toBe(200);
+  const broken = (await inspection.json()).rows.find((row: { model: string }) => row.model === "test/broken");
+  const path = `/api/admin/evals/${broken.id}`;
+  expect((await request.post(`${path}/refund`, { headers })).status()).toBe(200);
+  await expect(page.getByText("1 of 5 generations left")).toBeVisible();
+  expect((await request.delete(path, { headers })).status()).toBe(200);
+  await expect(page.locator("article")).toHaveCount(5);
+  await expect(page.getByText(/No valid SVG/)).toHaveCount(0);
+  expect((await request.post("/api/admin/quota/reset", { headers })).status()).toBe(200);
+  await expect(page.getByText("5 of 5 generations left")).toBeVisible();
 });

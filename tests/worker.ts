@@ -16,6 +16,7 @@ export default class TestWorker extends Cloudflare.Worker<TestWorker>()(
       dev: { port: 3148, strictPort: true },
       env: {
         DEPLOY_VERSION: "test-version",
+        PELICAN_ADMIN_API_KEY: "test-secret",
         ...(yield* turnstileEnv({ name: "pelican-test", domains: ["localhost"] })),
       },
     };

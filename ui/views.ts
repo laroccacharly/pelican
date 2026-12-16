@@ -1,6 +1,6 @@
 import type { Html } from "effect/ui/html";
 import { Combobox, Dialog } from "effect/ui/kit";
-import type { Evaluation } from "#shared/schema";
+import type { Evaluation, Progress } from "#shared/schema";
 import { Message as M, type State } from "./messages";
 type H = Html.H<typeof M.Type>;
 const image = (row: Evaluation) =>
@@ -24,7 +24,7 @@ export const Picker = (h: H, m: typeof State.Type) => {
       inputValue: m.text,
       items: m.models,
       openOnInputClick: true,
-      disabled: m.started !== null,
+      disabled: m.submitting,
     },
     onEmit: {
       RequestedOpen: () => M.Opened(),
@@ -66,33 +66,57 @@ export const Picker = (h: H, m: typeof State.Type) => {
 };
 const picture = (h: H, row: Evaluation) =>
   h.img.attr("src", image(row)).attr("alt", `Pelican by ${row.name}`);
-export const Card = (h: H, row: Evaluation, m: typeof State.Type) => {
-  const pending = row.elapsed === null && !row.error;
-  const progress = m.active.find((item) => item.id === row.id);
-  const started = row.started ?? progress?.started;
-  // Anchor elapsed time to the server clock, not the visitor's wall clock.
-  const now = (m.gallery?.asOf ?? 0) + (m.now - m.checked);
-  const elapsed = pending && started ? Math.max(0, now - started) : row.elapsed;
-  const metric = (label: string, value: string) => h.div(h.dt(label), h.dd(value));
-  return h.article
+const metric = (h: H, label: string, value: string) => h.div(h.dt(label), h.dd(value));
+
+export const Card = (h: H, row: Evaluation) =>
+  h.article
     .key(String(row.id))
     .children(
       row.svg
         ? h.button.class("art").on("click", M.Preview({ row })).children(picture(h, row))
-        : h.div.class("art missing").children(row.error ?? "Drawing…"),
+        : h.div.class("art missing").children(row.error),
       h.h3(row.name),
       h.code(row.model),
       h.dl(
-        metric("Cost", money(row.cost)),
-        metric("Time", elapsed === null ? "—" : seconds(elapsed)),
-        pending
-          ? metric("Est. tokens", progress?.estimate ? count(progress.estimate) : "—")
-          : metric("Thinking tokens", count(row.thinking)),
-        pending ? undefined : metric("Output tokens", count(row.output)),
+        metric(h, "Cost", money(row.cost)),
+        metric(h, "Time", row.elapsed === null ? "—" : seconds(row.elapsed)),
+        metric(h, "Thinking tokens", count(row.thinking)),
+        metric(h, "Output tokens", count(row.output)),
       ),
       h.time(time(row.created)),
     );
+
+const Drawing = (h: H, progress: Progress, m: typeof State.Type) =>
+  h.article
+    .key(String(progress.id))
+    .children(
+      h.div.class("art missing").children("Drawing…"),
+      h.h3(progress.name),
+      h.code(progress.model),
+      h.dl(
+        metric(h, "Time", seconds(Math.max(0, m.now + m.skew - progress.started))),
+        metric(h, "Est. tokens", progress.estimate ? count(progress.estimate) : "—"),
+      ),
+    );
+
+// The generations still drawing, live from the WebSocket.
+export const Current = (h: H, m: typeof State.Type) =>
+  m.active.length
+    ? h.section.class("current").attr("aria-label", "Drawing now").children(
+        m.active.map((progress) => Drawing(h, progress, m)),
+      )
+    : undefined;
+
+export const Pager = (h: H, m: typeof State.Type) => {
+  const pages = m.gallery?.pages ?? 1;
+  if (pages <= 1) return undefined;
+  return h.div.class("pager").children(
+    h.button.attr("aria-label", "Previous page").disabled(m.page <= 1).on("click", M.Paged({ page: m.page - 1 })).children("‹"),
+    h.span(`Page ${m.page} of ${pages}`),
+    h.button.attr("aria-label", "Next page").disabled(m.page >= pages).on("click", M.Paged({ page: m.page + 1 })).children("›"),
+  );
 };
+
 export const Preview = (h: H, m: typeof State.Type) =>
   Dialog(h, {
     props: { open: !!m.preview },

@@ -14,7 +14,6 @@ const metric = Schema.NullOr(Schema.Number);
 export const Evaluation = Schema.Struct({
   id: Schema.Number,
   created: Schema.Number,
-  started: metric,
   model: Schema.String,
   name: Schema.String,
   svg: Schema.NullOr(Schema.String),
@@ -25,8 +24,11 @@ export const Evaluation = Schema.Struct({
   elapsed: metric,
 });
 export type Evaluation = typeof Evaluation.Type;
+// A generation still drawing, sent over the WebSocket.
 export const Progress = Schema.Struct({
   id: Schema.Int,
+  model: Schema.String,
+  name: Schema.String,
   started: Schema.Number,
   estimate: Schema.Int,
 });
@@ -37,9 +39,10 @@ export const Snapshot = Schema.Struct({
 });
 export const Gallery = Schema.Struct({
   rows: Schema.Array(Evaluation),
-  asOf: Schema.Number,
-  more: Schema.Boolean,
+  page: Schema.Int,
+  pages: Schema.Int,
   total: Schema.Number,
+  asOf: Schema.Number,
   remaining: Schema.Number,
   next: metric,
   siteKey: Schema.String,

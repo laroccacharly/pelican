@@ -19,6 +19,11 @@ export class Updates extends Cloudflare.DurableObject<Updates>()("Updates", Effe
       refresh, active: [...active.values()],
     } satisfies typeof Snapshot.Type);
 
+    const broadcast = Effect.fnUntraced(function* (refresh: boolean) {
+      const data = snapshot(refresh);
+      for (const socket of yield* state.getWebSockets()) yield* send(socket, data);
+    });
+
     const publish = Effect.fnUntraced(function* (id: number, progress: Progress | null) {
       const key = String(id);
       const refresh = !progress || !active.has(key);
@@ -29,8 +34,7 @@ export class Updates extends Cloudflare.DurableObject<Updates>()("Updates", Effe
         active.delete(key);
         yield* state.storage.delete(key);
       }
-      const data = snapshot(refresh);
-      for (const socket of yield* state.getWebSockets()) yield* send(socket, data);
+      yield* broadcast(refresh);
     });
 
     const fetch = Effect.gen(function* () {
@@ -46,7 +50,7 @@ export class Updates extends Cloudflare.DurableObject<Updates>()("Updates", Effe
       return response;
     });
     return {
-      publish, fetch,
+      publish, fetch, refresh: () => broadcast(true),
       webSocketMessage: (socket: Cloudflare.WebSocket) => socket.close(1008, "Read only"),
       webSocketClose: (socket: Cloudflare.WebSocket, code: number) =>
         code === 1006 ? Effect.void : socket.close(1000, ""),
