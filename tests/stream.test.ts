@@ -64,6 +64,7 @@ test("catalog offers only text models, newest first, and caps output", () => {
       entry,
       { ...entry, id: "image", architecture: { input_modalities: ["text"], output_modalities: ["image"] } },
       { ...entry, id: "music", architecture: { input_modalities: ["text", "audio"], output_modalities: ["text", "audio"] } },
+      { ...entry, id: "toolcall", supported_parameters: ["tools", "tool_choice"] },
       { ...entry, id: "drawing", architecture: { input_modalities: ["text"], output_modalities: ["image", "text"] } },
       { ...entry, id: "new", created: 2, supported_parameters: ["reasoning"] },
     ],

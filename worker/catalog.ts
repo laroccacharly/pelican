@@ -33,9 +33,14 @@ const answersInText = ({ architecture }: typeof Entry.Type) =>
   architecture.output_modalities.length === 1 &&
   architecture.output_modalities[0] === "text";
 
+// Models that can only answer with a tool call, which a plain prompt never gets.
+const toolParameters = ["tools", "tool_choice"];
+const onlyCallsTools = ({ supported_parameters }: typeof Entry.Type) =>
+  supported_parameters.length > 0 && supported_parameters.every((parameter) => toolParameters.includes(parameter));
+
 export const catalog = ({ data }: typeof Models.Type): Model[] =>
   data
-    .filter((entry) => answersInText(entry) && !entry.id.endsWith(":batch"))
+    .filter((entry) => answersInText(entry) && !onlyCallsTools(entry) && !entry.id.endsWith(":batch"))
     .sort((a, b) => b.created - a.created)
     .map((entry) => ({
       label: entry.name,

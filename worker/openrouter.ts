@@ -3,7 +3,7 @@ import { Sse } from "effect/encoding";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { catalog, Models } from "./catalog";
 import { openRouter, requestTimeout } from "./constants";
-import { failed, interrupted, ProviderError } from "./errors";
+import { failed, interrupted, ProviderError, refused } from "./errors";
 import { OpenRouter, type Completion, type Parameters } from "./provider";
 
 const nullableNumber = Schema.optional(Schema.NullOr(Schema.Number));
@@ -49,6 +49,15 @@ const collect = (result: Completion, chunk: typeof Chunk.Type): Completion => {
   };
 };
 
+// OpenRouter's reason, e.g. a model that only makes tool calls, so the gallery card says why nothing was drawn.
+const Refusal = Schema.Struct({ error: Schema.Struct({ message: Schema.String }) });
+const refusal = (response: HttpClientResponse.HttpClientResponse) =>
+  HttpClientResponse.schemaBodyJson(Refusal)(response).pipe(
+    Effect.map(({ error }) => error.message),
+    Effect.orElseSucceed(() => ""),
+    Effect.map((reason): Completion => ({ ...empty, error: refused(response.status, reason) })),
+  );
+
 export const completion = (body: Stream.Stream<Uint8Array, unknown>) =>
   Effect.gen(function* () {
     let done = false;
@@ -85,7 +94,7 @@ export const live = Layer.effect(
         Effect.flatMap((response) =>
           response.status === 200
             ? completion(response.stream)
-            : Effect.succeed({ ...empty, error: `OpenRouter returned HTTP ${response.status}.` }),
+            : refusal(response),
         ),
         Effect.mapError(() => new ProviderError({ message: failed })),
       );
