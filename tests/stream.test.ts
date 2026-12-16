@@ -48,21 +48,23 @@ test("free and unknown metrics stay distinct, interrupted streams fail", async (
   expect((await decode(data)).error).toBeTruthy();
 });
 
-test("catalog orders compatible models newest first and caps output", () => {
+test("catalog offers only text models, newest first, and caps output", () => {
   const entry = {
     id: "old",
     name: "Old",
     created: 1,
     context_length: 32768,
     top_provider: { max_completion_tokens: 4096 },
-    architecture: { output_modalities: ["text"] },
+    architecture: { input_modalities: ["text"], output_modalities: ["text"] },
     supported_parameters: [],
     pricing: { prompt: "0", completion: "0" },
   };
   const models = catalog({
     data: [
       entry,
-      { ...entry, id: "image", architecture: { output_modalities: ["image"] } },
+      { ...entry, id: "image", architecture: { input_modalities: ["text"], output_modalities: ["image"] } },
+      { ...entry, id: "music", architecture: { input_modalities: ["text", "audio"], output_modalities: ["text", "audio"] } },
+      { ...entry, id: "drawing", architecture: { input_modalities: ["text"], output_modalities: ["image", "text"] } },
       { ...entry, id: "new", created: 2, supported_parameters: ["reasoning"] },
     ],
   });

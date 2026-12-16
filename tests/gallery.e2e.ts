@@ -1,4 +1,7 @@
-import { test, expect, type APIRequestContext } from "@playwright/test";
+import { mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
 import { fakeToken, fakeWidget, routeTurnstile, testKeys, testTokens } from "turnstile/playwright";
 
 // A fresh token for each submission: the fake siteverify, like Cloudflare, spends each one once.
@@ -54,6 +57,45 @@ test("an expired token disables Generate until the widget solves again", async (
   await expect(generate).toBeDisabled();
 });
 
+// Where the screenshots go, to look at by hand.
+const screenshots = join(tmpdir(), "pelican-screenshots");
+mkdirSync(screenshots, { recursive: true });
+
+// Playwright's default, the manual smoke run's window behind the screen relay, a narrow laptop and a phone.
+const viewports = [
+  { name: "desktop", width: 1280, height: 720 },
+  { name: "relay-window", width: 1256, height: 741 },
+  { name: "laptop", width: 1000, height: 800 },
+  { name: "phone", width: 375, height: 800 },
+] as const;
+
+const pickModel = async (page: Page) => {
+  await page.getByRole("combobox").fill("bird");
+  await page.getByRole("option", { name: /Bird/ }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+};
+
+const fitsAcross = async (page: Page, name: string, width: number) => {
+  const box = await page.getByRole("button", { name }).boundingBox();
+  expect(box).not.toBeNull();
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+};
+
+// Runs before the gallery test, which uses up the daily window and hides the widget.
+for (const viewport of viewports) {
+  test(`the header fits a ${viewport.name} viewport, ${viewport.width}×${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await routeTurnstile(page);
+    await page.goto("/");
+    await pickModel(page);
+    await expect(page.getByRole("button", { name: "Generate" })).toBeEnabled();
+    await page.screenshot({ path: join(screenshots, `${viewport.name}.png`) });
+    await fitsAcross(page, "Generate", viewport.width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+  });
+}
+
 test("Turnstile, gallery, repeat runs and the global five-attempt window", async ({
   page,
   request,
@@ -89,11 +131,13 @@ test("Turnstile, gallery, repeat runs and the global five-attempt window", async
   await page.reload();
   await expect(card).toContainText("Provider offline.");
   await expect(page.locator("article").nth(1)).toContainText("No valid SVG");
-  const responses = await Promise.all([submit(request, "test/bird"), submit(request, "test/bird")]);
-  expect(responses.map((r) => r.status()).sort((a, b) => a - b)).toEqual([200, 429]);
+  // OpenRouter's failure gave its slot back: three of five are used, so two of three more fit.
+  await expect(page.getByText("2 of 5 generations left")).toBeVisible();
+  const responses = await Promise.all([submit(request, "test/bird"), submit(request, "test/bird"), submit(request, "test/bird")]);
+  expect(responses.map((r) => r.status()).sort((a, b) => a - b)).toEqual([200, 200, 429]);
   await page.setViewportSize({ width: 375, height: 800 });
   await page.reload();
-  await expect(page.locator("article")).toHaveCount(5);
+  await expect(page.locator("article")).toHaveCount(6);
   await expect(page.getByText(/Daily limit reached/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });

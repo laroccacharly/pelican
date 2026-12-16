@@ -11,8 +11,8 @@
         "@xmldom/xmldom": "^0.9.8",
         "alchemy": "2.0.0-beta.88",
         "effect": "4.2.1",
-        "effect-lib": "github:laroccacharly/effect-lib#v0.57.0",
-        "turnstile": "github:laroccacharly/turnstile#v0.1.0",
+        "effect-lib": "github:laroccacharly/effect-lib#v0.58.0",
+        "turnstile": "github:laroccacharly/turnstile#v0.1.1",
       },
       "devDependencies": {
         "@effect/platform-node": "4.2.1",
@@ -302,7 +302,7 @@
 
     "effect": ["effect@4.2.1", "", {}, "sha512-8iAVVp7ERkoZ/UnvdLryTMv84qJZTdcBHDJgKuPWsfZNrIvcE+otuWtFeEXvobvCmJqoJ++V18Va7ZjNbF2+xw=="],
 
-    "effect-lib": ["effect-lib@github:laroccacharly/effect-lib#6688552", { "peerDependencies": { "@effect/platform-bun": "^4.1.0", "alchemy": "^2.0.0-beta.88", "effect": "^4.1.0" }, "optionalPeers": ["alchemy"], "bin": { "elib": "./src/cli.ts" } }, "laroccacharly-effect-lib-6688552", "sha512-96EdZ/MdgR5l41VX4Bs5nHunSLnSBythK/7hVaXCNphl8ThjGpKbjVssWdQ90zpaAvD+UoLJUwUC2B9h6632Pw=="],
+    "effect-lib": ["effect-lib@github:laroccacharly/effect-lib#95e2257", { "peerDependencies": { "@effect/platform-bun": "^4.1.0", "alchemy": "^2.0.0-beta.88", "effect": "^4.1.0" }, "optionalPeers": ["alchemy"], "bin": { "elib": "./src/cli.ts" } }, "laroccacharly-effect-lib-95e2257", "sha512-jRUbQimokBWOhsM9h506EgBTmrqIM6rgoHqzRyjdmx9RgGB709YtzAMZk3hGOrDbDexG0kBGHz0ZcahcfsJQ8g=="],
 
     "emoji-regex": ["emoji-regex@10.6.0", "", {}, "sha512-toUI84YS5YmxW219erniWD0CIVOo46xGKColeNQRgOzDorgBi1v4D71/OFzgD9GO2UGKIv1C3Sp8DAn0+j5w7A=="],
 
@@ -354,7 +354,7 @@
 
     "tslib": ["tslib@2.9.1", "", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
 
-    "turnstile": ["turnstile@github:laroccacharly/turnstile#7661cfb", { "peerDependencies": { "@alchemy.run/cloudflare": "^2.0.0-beta.88", "alchemy": "^2.0.0-beta.88", "effect": "^4.2.0" }, "optionalPeers": ["@alchemy.run/cloudflare", "alchemy"], "bin": { "turnstile-siteverify": "./src/testing/serve.ts" } }, "laroccacharly-turnstile-7661cfb", "sha512-n7O8maj3KiIJAGej9byBOHQMQSTSeL37dYwwRkMHmY+kYs3t24CrpjPQNMbVSlm2mI5mlSDVPJGCL0s68CUmlw=="],
+    "turnstile": ["turnstile@github:laroccacharly/turnstile#36570e5", { "peerDependencies": { "@alchemy.run/cloudflare": "^2.0.0-beta.88", "alchemy": "^2.0.0-beta.88", "effect": "^4.2.0" }, "optionalPeers": ["@alchemy.run/cloudflare", "alchemy"], "bin": { "turnstile-siteverify": "./src/testing/serve.ts" } }, "laroccacharly-turnstile-36570e5", "sha512-I5ItTnJHjqmVMHryxv5g/2s/ob6Dxj2qOSmBFw2iZ9Xo3WJ60t0CmOx58uFL+EfliL3aRYrP59O1/hAgQpmbFw=="],
 
     "typescript": ["typescript@7.0.2", "", { "optionalDependencies": { "@typescript/typescript-aix-ppc64": "7.0.2", "@typescript/typescript-darwin-arm64": "7.0.2", "@typescript/typescript-darwin-x64": "7.0.2", "@typescript/typescript-freebsd-arm64": "7.0.2", "@typescript/typescript-freebsd-x64": "7.0.2", "@typescript/typescript-linux-arm": "7.0.2", "@typescript/typescript-linux-arm64": "7.0.2", "@typescript/typescript-linux-loong64": "7.0.2", "@typescript/typescript-linux-mips64el": "7.0.2", "@typescript/typescript-linux-ppc64": "7.0.2", "@typescript/typescript-linux-riscv64": "7.0.2", "@typescript/typescript-linux-s390x": "7.0.2", "@typescript/typescript-linux-x64": "7.0.2", "@typescript/typescript-netbsd-arm64": "7.0.2", "@typescript/typescript-netbsd-x64": "7.0.2", "@typescript/typescript-openbsd-arm64": "7.0.2", "@typescript/typescript-openbsd-x64": "7.0.2", "@typescript/typescript-sunos-x64": "7.0.2", "@typescript/typescript-win32-arm64": "7.0.2", "@typescript/typescript-win32-x64": "7.0.2" }, "bin": { "tsc": "bin/tsc" } }, "sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA=="],
 

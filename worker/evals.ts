@@ -16,7 +16,7 @@ export const gallery = Effect.fn("gallery")(function* (before: number) {
  FROM evals WHERE id < ${before} ORDER BY id DESC LIMIT ${pageSize + 1}`;
   const [stats] = yield* sql<{ total: number; used: number; oldest: number | null }>`
  SELECT (SELECT COUNT(*) FROM evals) AS total, COUNT(*) AS used, MIN(created) AS oldest
- FROM evals WHERE created > ${now - day}`;
+ FROM evals WHERE created > ${now - day} AND counted = 1`;
   const rows = results
     .slice(0, pageSize)
     .map((row) =>
@@ -40,10 +40,13 @@ const reserve = Effect.fn("reserve")(function* (model: Model, input: Parameters)
   // A single D1 write checks and reserves a slot before any paid request starts.
   const [row] = yield* sql<{ id: number }>`INSERT INTO evals (created,model,name,config)
  SELECT ${now},${model.value},${model.label},${JSON.stringify(input)}
- WHERE (SELECT COUNT(*) FROM evals WHERE created > ${now - day}) < ${dailyLimit}
+ WHERE (SELECT COUNT(*) FROM evals WHERE created > ${now - day} AND counted = 1) < ${dailyLimit}
  RETURNING id`;
   return row?.id;
 });
+
+// OpenRouter failed to answer, so nothing was drawn: the slot goes back. A timeout or an invalid SVG still counts.
+export const usesSlot = (result: Completion) => result.error === null || result.error === timedOut;
 
 const failure = (error: string): Completion => ({
   error,
@@ -71,6 +74,6 @@ export const run = Effect.fn("run")(function* (model: Model) {
   const svg = result.error ? null : extract(result.text);
   const error = result.error ?? (svg === null ? invalidSvg : null);
   yield* sql`UPDATE evals SET svg=${svg},error=${error},thinking=${result.thinking},
- output=${result.output},cost=${result.cost},elapsed=${elapsed} WHERE id=${id}`;
+ output=${result.output},cost=${result.cost},elapsed=${elapsed},counted=${Number(usesSlot(result))} WHERE id=${id}`;
   return true;
 });

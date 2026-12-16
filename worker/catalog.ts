@@ -8,7 +8,10 @@ const Entry = Schema.Struct({
   created: Schema.Number,
   context_length: Schema.optional(Schema.NullOr(Schema.Number)),
   top_provider: Schema.Struct({ max_completion_tokens: Schema.optional(Schema.NullOr(Schema.Number)) }),
-  architecture: Schema.Struct({ output_modalities: Schema.Array(Schema.String) }),
+  architecture: Schema.Struct({
+    input_modalities: Schema.Array(Schema.String),
+    output_modalities: Schema.Array(Schema.String),
+  }),
   supported_parameters: Schema.Array(Schema.String),
   pricing: Schema.Struct({ prompt: Schema.String, completion: Schema.String }),
 });
@@ -23,12 +26,16 @@ const pricing = ({ prompt, completion }: (typeof Entry.Type)["pricing"]) =>
       ? "Free"
       : `$${price(prompt)} in / $${price(completion)} out per 1M`;
 
+// Only models that take the text prompt and answer in text alone: image, audio and video models refuse a plain chat
+// request.
+const answersInText = ({ architecture }: typeof Entry.Type) =>
+  architecture.input_modalities.includes("text") &&
+  architecture.output_modalities.length === 1 &&
+  architecture.output_modalities[0] === "text";
+
 export const catalog = ({ data }: typeof Models.Type): Model[] =>
   data
-    .filter(
-      (entry) =>
-        entry.architecture.output_modalities.includes("text") && !entry.id.endsWith(":batch"),
-    )
+    .filter((entry) => answersInText(entry) && !entry.id.endsWith(":batch"))
     .sort((a, b) => b.created - a.created)
     .map((entry) => ({
       label: entry.name,
