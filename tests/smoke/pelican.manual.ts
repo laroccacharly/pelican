@@ -1,28 +1,24 @@
 // The one check no automated test can make: a person solves a real challenge and presses Generate, and the deployed
 // Worker draws a real pelican with OpenRouter. It spends one of the day's generations and real credit, and the drawing
-// stays in the public gallery. The same token sent again is then refused as spent. Only the browser talks to the app,
-// so the host resolver rules reach every request.
+// stays in the public gallery. The same token sent again is then refused as spent. Every check reads the rendered page,
+// and only the browser talks to the app, so the host resolver rules reach every request.
 
-import { expect, test, type Response } from "@playwright/test";
+import { expect, test, type Page, type Request } from "@playwright/test";
 import { pageText } from "./errors";
 
-// The parts of the Worker's answers the test reads.
-interface Row {
-  readonly id: number;
-  readonly name: string;
-  readonly svg: string | null;
-  readonly error: string | null;
-}
-interface Gallery {
-  readonly rows: ReadonlyArray<Row>;
-}
 interface Submission {
   readonly model: string;
   readonly token: string;
 }
 
-const isGallery = (method: string) => (response: Response) =>
-  response.request().method() === method && new URL(response.url()).pathname === "/api/evals";
+const isSubmission = (request: Request) =>
+  request.method() === "POST" && new URL(request.url()).pathname === "/api/evals";
+
+// The finished count in the gallery heading, e.g. "4 generations".
+const finishedCount = async (page: Page) => {
+  const text = await page.locator(".heading .title span").textContent();
+  return Number(text?.match(/^(\d+) generations?$/)?.[1] ?? Number.NaN);
+};
 
 // Sent from the page, so it goes where the page's requests go.
 const resubmit = (submission: Submission) =>
@@ -33,27 +29,22 @@ test("a real drawing survives closing the submitting tab", async ({ page, contex
   await page.goto("/");
   await expect(page.getByText(/generations? left|Daily limit reached/)).toBeVisible();
   test.skip(await page.getByText(pageText.limitReached).isVisible(), "the daily limit is reached, so no widget shows");
+  await expect.poll(() => finishedCount(page)).not.toBeNaN();
+  const before = await finishedCount(page);
 
   // oxlint-disable-next-line effecttsgo/global-console -- tells the person at the terminal what to do
   console.log("In the browser window: pick a model, solve the check if one shows, then press Generate.");
-  const accepted = await page.waitForResponse(isGallery("POST"), { timeout: 0 });
-  const submission = accepted.request().postDataJSON() as Submission;
-  expect(accepted.status()).toBe(202);
-  const { id } = (await accepted.json()) as { id: number };
-  expect(id).toEqual(expect.any(Number));
+  const submission = (await page.waitForRequest(isSubmission, { timeout: 0 })).postDataJSON() as Submission;
+  // The submission is accepted once the button stops saying "Drawing…" and no error shows.
+  await expect(page.getByRole("button", { name: "Drawing…" })).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByRole("alert")).toHaveCount(0);
   const visitor = await context.newPage();
   await page.close();
-  const finished = visitor.waitForResponse(async (response) => {
-    if (!isGallery("GET")(response) || !response.ok()) return false;
-    const gallery = (await response.json()) as Gallery;
-    const row = gallery.rows.find((entry) => entry.id === id);
-    return !!(row?.svg || row?.error);
-  }, { timeout: 0 });
+
   await visitor.goto("/");
-  const gallery = (await (await finished).json()) as Gallery;
-  const row = gallery.rows.find((entry) => entry.id === id);
-  expect(row).toMatchObject({ error: null, svg: expect.stringContaining("<svg") });
-  await expect(visitor.getByRole("img", { name: `Pelican by ${row?.name}` }).first()).toBeVisible();
+  await expect.poll(() => finishedCount(visitor), { timeout: 0 }).toBe(before + 1);
+  const drawing = visitor.locator(".grid article").first();
+  await expect(drawing.getByRole("img", { name: /^Pelican by / })).toBeVisible();
   expect(await visitor.evaluate(resubmit(submission))).toEqual({
     status: 403,
     error: expect.stringContaining(pageText.verificationFailed),

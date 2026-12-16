@@ -13,7 +13,8 @@
     "smoke": "bun test ./tests/smoke && bun tests/smoke/run.ts widget",
     "smoke:manual": "bun tests/smoke/run.ts manual",
     "typecheck": "tsc --noEmit",
-    "lint": "ts-lint"
+    "lint": "ts-lint",
+    "admin": "bun admin/cli.ts"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.88",
