@@ -31,17 +31,16 @@ export const fake = Layer.succeed(
       { ...model, value: "test/slow", label: "Test: Slow" },
       { ...model, value: "test/broken", label: "Test: Broken" },
       { ...model, value: "test/error", label: "Test: Error" },
+      { ...model, value: "test/pricey", label: "Test: Pricey" },
     ]),
     generate: (input, report) => {
       if (input.model === "test/slow") return completion(slow, report).pipe(Effect.orDie);
       if (input.model === "test/error") return Effect.fail(new ProviderError({ message: "Provider offline." }));
-      return Effect.succeed({
-        text: input.model === "test/broken" ? "oops" : svg,
-        thinking: 120,
-        output: 345,
-        cost: 0.0123,
-        error: null,
-      }).pipe(Effect.delay("100 millis"));
+      // Pricey stands apart on every metric, so the gallery's sorting shows.
+      const usage = input.model === "test/pricey"
+        ? { thinking: 900, output: 50, cost: 0.5 }
+        : { thinking: 120, output: 345, cost: 0.0123 };
+      return Effect.succeed({ text: input.model === "test/broken" ? "oops" : svg, ...usage, error: null }).pipe(Effect.delay("100 millis"));
     },
   }),
 );

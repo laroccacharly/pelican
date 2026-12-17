@@ -2,10 +2,11 @@ import { Clock, Layer, Stream } from "effect";
 import { Component, Mount, Subscription } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { TurnstileWidget, WidgetEvent } from "turnstile/ui";
-import { dailyLimit, prompt, turnstileAction } from "#shared/constants";
+import { dailyLimit, defaultSorting, prompt, turnstileAction } from "#shared/constants";
 import { LoadGallery, LoadModels, Submit, updates } from "./api";
+import type { Sorting } from "#shared/schema";
 import { Message as M, State } from "./messages";
-import { Card, Current, Pager, Picker, Preview, time } from "./views";
+import { Card, Current, Pager, Picker, Preview, Sorter, time } from "./views";
 
 const widgetMessage = WidgetEvent.$match({
   Solved: ({ token }) => M.Verified({ token }),
@@ -19,6 +20,12 @@ const quotaFreed = (m: typeof State.Type, now: number) => {
   return next !== null && now >= next && m.now < next;
 };
 
+const load = (m: typeof State.Type, page = m.page) => LoadGallery.make({ page, ...m.sorting });
+
+// A new order starts back on the first page.
+const resorted = (m: typeof State.Type, sorting: Partial<Sorting>) =>
+  ({ ...m, sorting: { ...m.sorting, ...sorting }, sortOpen: false, page: 1 });
+
 const ticks = Stream.tick("1 second").pipe(
   Stream.mapEffect(() => Clock.currentTimeMillis),
   Stream.map((now) => M.Tick({ now })),
@@ -30,6 +37,8 @@ export const App = Html.component({ name: "Pelican", model: State, message: M })
       $.set({
         active: [],
         page: 1,
+        sorting: defaultSorting,
+        sortOpen: false,
         gallery: null,
         models: [],
         modelsFailed: false,
@@ -44,18 +53,18 @@ export const App = Html.component({ name: "Pelican", model: State, message: M })
         now: 0,
         skew: 0,
       })
-        .run(LoadGallery.make({ page: 1 }))
+        .run(LoadGallery.make({ page: 1, ...defaultSorting }))
         .run(LoadModels.make({})),
     subscriptions: () => [Subscription.make("clock", ticks), Subscription.make("updates", updates)],
     update: {
       Snapshot: ($, { snapshot }) => {
         const next = $.evolve({ active: snapshot.active });
-        return snapshot.refresh ? next.run(LoadGallery.make({ page: $.model.page })) : next;
+        return snapshot.refresh ? next.run(load($.model)) : next;
       },
       Disconnected: ($) => $.evolve({ active: [] }),
       Tick: ($, { now }) => {
         const next = $.evolve({ now });
-        return quotaFreed($.model, now) ? next.run(LoadGallery.make({ page: $.model.page })) : next;
+        return quotaFreed($.model, now) ? next.run(load($.model)) : next;
       },
       LoadedModels: ($, { models }) => $.evolve({ models, modelsFailed: false }),
       ModelsFailed: ($) => $.evolve({ modelsFailed: true }),
@@ -70,9 +79,19 @@ export const App = Html.component({ name: "Pelican", model: State, message: M })
           error: "",
         }),
       Failed: ($, { message }) => $.evolve({ error: message, submitting: false }),
-      Submitted: ($) => $.evolve({ submitting: false }).run(LoadGallery.make({ page: $.model.page })),
-      Paged: ($, { page }) => $.evolve({ page }).run(LoadGallery.make({ page })),
-      Reload: ($) => $.evolve({ error: "" }).run(LoadGallery.make({ page: $.model.page })).run(LoadModels.make({})),
+      Submitted: ($) => $.evolve({ submitting: false }).run(load($.model)),
+      Paged: ($, { page }) => $.evolve({ page }).run(load($.model, page)),
+      SortOpened: ($) => $.evolve({ sortOpen: true }),
+      SortClosed: ($) => $.evolve({ sortOpen: false }),
+      Sorted: ($, { sort }) => {
+        const next = resorted($.model, { sort });
+        return $.set(next).run(load(next));
+      },
+      Reordered: ($, { order }) => {
+        const next = resorted($.model, { order });
+        return $.set(next).run(load(next));
+      },
+      Reload: ($) => $.evolve({ error: "" }).run(load($.model)).run(LoadModels.make({})),
       Opened: ($) => $.evolve({ open: true }),
       Closed: ($) => $.evolve({ open: false }),
       Typed: ($, { text }) =>
@@ -162,7 +181,7 @@ export const App = Html.component({ name: "Pelican", model: State, message: M })
                   : "Loading…",
               ),
             ),
-            Pager(h, m),
+            h.div.class("tools").children(Sorter(h, m), Pager(h, m)),
           ),
           h.div.class("grid").children(gallery?.rows.map((row) => Card(h, row))),
           gallery?.total === 0 && m.active.length === 0

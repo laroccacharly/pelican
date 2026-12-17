@@ -1,6 +1,7 @@
 import type { Html } from "effect/ui/html";
-import { Combobox, Dialog } from "effect/ui/kit";
-import type { Evaluation, Progress } from "#shared/schema";
+import { Schema } from "effect";
+import { Combobox, Dialog, Select, Toggle } from "effect/ui/kit";
+import { SortKey, type Evaluation, type Progress } from "#shared/schema";
 import { Message as M, type State } from "./messages";
 type H = Html.H<typeof M.Type>;
 const image = (row: Evaluation) =>
@@ -116,6 +117,52 @@ export const Pager = (h: H, m: typeof State.Type) => {
     h.button.attr("aria-label", "Next page").disabled(m.page >= pages).on("click", M.Paged({ page: m.page + 1 })).children("›"),
   );
 };
+
+// Labelled like the card metrics they sort by.
+const sortChoices: ReadonlyArray<{ value: SortKey; label: string }> = [
+  { value: "created", label: "Created" },
+  { value: "cost", label: "Cost" },
+  { value: "elapsed", label: "Time" },
+  { value: "thinking", label: "Thinking tokens" },
+  { value: "output", label: "Output tokens" },
+];
+const isSortKey = Schema.is(SortKey);
+
+const SortSelect = (h: H, m: typeof State.Type) =>
+  Select(h, {
+    props: { open: m.sortOpen, value: m.sorting.sort, items: sortChoices, alignItemWithTrigger: false },
+    onEmit: {
+      RequestedOpen: () => M.SortOpened(),
+      RequestedClose: () => M.SortClosed(),
+      Picked: ({ value }) => (isSortKey(value) ? M.Sorted({ sort: value }) : undefined),
+      Settled: () => undefined,
+    },
+    view: (select) =>
+      h.div.class("sort").children(
+        select.label(h.div).children("Sort by"),
+        select.trigger(h.button).children(select.value(h.span), select.icon(h.span).children("⌄")),
+        select.positioner(h.div.class("positioner")).children(
+          select.popup(h.div.class("popup")).children(
+            sortChoices.map(({ label, value }) =>
+              select.item({ element: h.div, value }).children(select.itemText(h.div).children(label)),
+            ),
+          ),
+        ),
+      ),
+  });
+
+const OrderToggle = (h: H, m: typeof State.Type) =>
+  Toggle(h, {
+    props: { pressed: m.sorting.order === "asc" },
+    onToggle: ({ pressed }) => M.Reordered({ order: pressed ? "asc" : "desc" }),
+  })
+    .class("order")
+    .attr("aria-label", "Ascending")
+    .attr("title", m.sorting.order === "asc" ? "Smallest first" : "Largest first")
+    .children(m.sorting.order === "asc" ? "↑" : "↓");
+
+export const Sorter = (h: H, m: typeof State.Type) =>
+  h.div.class("sorter").children(SortSelect(h, m), OrderToggle(h, m));
 
 export const Preview = (h: H, m: typeof State.Type) =>
   Dialog(h, {

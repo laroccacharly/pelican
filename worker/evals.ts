@@ -2,7 +2,7 @@ import { Clock, Duration, Effect, Schedule, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 import { siteKey } from "turnstile/server";
 import { dailyLimit, pageSize } from "#shared/constants";
-import type { Evaluation, Model, Progress } from "#shared/schema";
+import type { Evaluation, Model, Progress, Sorting } from "#shared/schema";
 import { day, generationTimeout, stallGrace, retries, retryDelay } from "./constants";
 import { interrupted, invalidSvg, timedOut } from "./errors";
 import { OpenRouter, parameters, type Completion, Parameters } from "./provider";
@@ -33,8 +33,15 @@ const failStalled = Effect.fn("failStalled")(function* (now: number) {
       OR (state='running' AND started < ${now - generationTimeout - stallGrace})`;
 });
 
-// One page of finished evals, newest first. A page past the end shows the last one.
-export const gallery = Effect.fn("gallery")(function* (requested: number) {
+// Rows without the sorted metric go last either way, and ties follow the id in the same direction,
+// so ascending is exactly descending reversed.
+const orderBy = (sql: SqlClient.SqlClient, { sort, order }: Sorting) => {
+  const direction = sql.literal(order === "asc" ? "ASC" : "DESC");
+  return sql`${sql(sort)} IS NULL, ${sql(sort)} ${direction}, id ${direction}`;
+};
+
+// One page of finished evals in the asked order. A page past the end shows the last one.
+export const gallery = Effect.fn("gallery")(function* (requested: number, sorting: Sorting) {
   const sql = yield* SqlClient.SqlClient;
   const now = yield* Clock.currentTimeMillis;
   yield* failStalled(now);
@@ -44,7 +51,7 @@ export const gallery = Effect.fn("gallery")(function* (requested: number) {
   const page = Math.min(requested, pages);
   const rows = yield* sql<Evaluation>`
     SELECT id, created, model, name, svg, error, thinking, output, cost, elapsed
-    FROM evals WHERE ${finished} ORDER BY id DESC LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`;
+    FROM evals WHERE ${finished} ORDER BY ${orderBy(sql, sorting)} LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`;
   const { remaining, next } = yield* quota(now);
   return { rows, page, pages, total, remaining, next, asOf: now, siteKey: yield* siteKey };
 });

@@ -7,6 +7,8 @@ import { fakeToken, fakeWidget, routeTurnstile, testKeys, testTokens } from "tur
 // A fresh token for each submission: the fake siteverify, like Cloudflare, spends each one once.
 const validToken = () => fakeToken({ hostname: "localhost", action: "generate" });
 
+const modelSearch = (page: Page) => page.getByRole("combobox", { name: "Model" });
+
 const submit = (request: APIRequestContext, model: string, token = validToken()) =>
   request.post("/api/evals", { data: { model, token } });
 
@@ -32,7 +34,7 @@ test("the Worker refuses tokens for another action, spent tokens, and says when 
 test("a failed Turnstile load offers a retry that loads it again", async ({ page }) => {
   await routeTurnstile(page, { failedLoads: 1 });
   await page.goto("/");
-  await page.getByRole("combobox").fill("bird");
+  await modelSearch(page).fill("bird");
   await page.getByRole("option", { name: /Bird/ }).click();
   const retry = page.getByRole("button", { name: "Retry verification" });
   await expect(retry).toBeVisible();
@@ -45,7 +47,7 @@ test("a failed Turnstile load offers a retry that loads it again", async ({ page
 test("an expired token disables Generate until the widget solves again", async ({ page }) => {
   await routeTurnstile(page, { autoSolve: false });
   await page.goto("/");
-  await page.getByRole("combobox").fill("bird");
+  await modelSearch(page).fill("bird");
   await page.getByRole("option", { name: /Bird/ }).click();
   const widget = fakeWidget(page);
   const generate = page.getByRole("button", { name: "Generate" });
@@ -70,7 +72,7 @@ const viewports = [
 ] as const;
 
 const pickModel = async (page: Page) => {
-  await page.getByRole("combobox").fill("bird");
+  await modelSearch(page).fill("bird");
   await page.getByRole("option", { name: /Bird/ }).click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("listbox")).toHaveCount(0);
@@ -122,7 +124,7 @@ test("a drawing survives closing the submitting context", async ({ browser, page
   await expect.poll(() => frames.length).toBeGreaterThan(0);
   await page.goto("/");
   await expect(page.getByText("Choose a model to draw the first pelican.")).toBeVisible();
-  await page.getByRole("combobox").fill("slow");
+  await modelSearch(page).fill("slow");
   await page.getByRole("option", { name: /Slow/ }).click();
   const accepted = submission(page);
   await page.getByRole("button", { name: "Generate" }).click();
@@ -164,7 +166,7 @@ test("Turnstile, gallery, repeat runs and the global five-attempt window", async
   const prior = await page.locator("article").count();
   const generate = page.getByRole("button", { name: "Generate" });
   await expect(generate).toBeDisabled();
-  const search = page.getByRole("combobox");
+  const search = modelSearch(page);
   await search.fill("bird");
   await page.getByRole("option", { name: /Bird/ }).click();
   await generate.click();
@@ -218,4 +220,81 @@ test("Turnstile, gallery, repeat runs and the global five-attempt window", async
   await expect(page.getByText(/No valid SVG/)).toHaveCount(0);
   expect((await request.post("/api/admin/quota/reset", { headers })).status()).toBe(200);
   await expect(page.getByText("5 of 5 generations left")).toBeVisible();
+});
+
+const cards = (page: Page) => page.locator(".grid article");
+const names = (page: Page) => cards(page).locator("h3").allTextContents();
+
+// What each card shows for a metric, as a number, or null for "—".
+const shown = (page: Page, label: string) =>
+  cards(page).evaluateAll(
+    (articles, label) =>
+      articles.map((article) => {
+        const text = [...article.querySelectorAll("dl div")]
+          .find((pair) => pair.querySelector("dt")?.textContent === label)
+          ?.querySelector("dd")?.textContent ?? "—";
+        return text === "—" ? null : Number(text.replace(/[$,s ]/g, ""));
+      }),
+    label,
+  );
+
+// Missing values go last, whatever the direction.
+const isSorted = (values: ReadonlyArray<number | null>, order: "asc" | "desc") => {
+  const present = values.filter((value) => value !== null);
+  const nullsLast = values.slice(present.length).every((value) => value === null);
+  const ordered = present.every((value, i) => i === 0 || (order === "asc" ? present[i - 1] <= value : present[i - 1] >= value));
+  return nullsLast && ordered;
+};
+
+const sortBy = async (page: Page, label: string) => {
+  await page.getByRole("combobox", { name: "Sort by" }).click();
+  await page.getByRole("option", { name: label, exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Sort by" })).toHaveText(new RegExp(label));
+};
+
+test("the gallery sorts by created, cost, time and tokens, both ways", async ({ page, request }) => {
+  const headers = { authorization: "Bearer test-secret" };
+  expect((await request.post("/api/admin/quota/reset", { headers })).status()).toBe(200);
+  expect((await request.get("/api/evals?sort=name")).status()).toBe(400);
+  expect((await request.get("/api/evals?order=up")).status()).toBe(400);
+  const prior = await finished(request);
+  for (const model of ["test/pricey", "test/bird", "test/error"]) expect((await submit(request, model)).status()).toBe(202);
+  await expect.poll(() => finished(request)).toBe(prior + 3);
+
+  await page.goto("/");
+  await expect(cards(page)).toHaveCount(prior + 3);
+  const ascending = page.getByRole("button", { name: "Ascending" });
+  await expect(ascending).toHaveAttribute("aria-pressed", "false");
+  const newestFirst = await names(page);
+  expect(newestFirst[0]).toBe("Test: Error");
+
+  await ascending.click();
+  await expect(ascending).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => names(page)).toEqual(newestFirst.toReversed());
+
+  await sortBy(page, "Cost");
+  await expect.poll(async () => isSorted(await shown(page, "Cost"), "asc")).toBe(true);
+  await expect(cards(page).first()).not.toContainText("Test: Pricey");
+  await expect(cards(page).last()).toContainText("Test: Error");
+  await ascending.click();
+  await expect.poll(async () => isSorted(await shown(page, "Cost"), "desc")).toBe(true);
+  await expect(cards(page).first()).toContainText("Test: Pricey");
+  await expect(cards(page).last()).toContainText("Test: Error");
+
+  await sortBy(page, "Thinking tokens");
+  await expect.poll(async () => isSorted(await shown(page, "Thinking tokens"), "desc")).toBe(true);
+  await expect(cards(page).first()).toContainText("Test: Pricey");
+
+  await sortBy(page, "Time");
+  await expect.poll(async () => isSorted(await shown(page, "Time"), "desc")).toBe(true);
+
+  await sortBy(page, "Output tokens");
+  await ascending.click();
+  await expect.poll(async () => isSorted(await shown(page, "Output tokens"), "asc")).toBe(true);
+  await expect(cards(page).first()).toContainText("Test: Pricey");
+  await expect(cards(page).last()).toContainText("Test: Error");
+  await page.screenshot({ path: join(screenshots, "sorted.png") });
+  await page.setViewportSize({ width: 375, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await page.screenshot({ path: join(screenshots, "sorted-phone.png") });
 });

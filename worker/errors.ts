@@ -6,6 +6,7 @@ export const invalidId = "Invalid evaluation ID.";
 export const missingEval = "Evaluation not found.";
 export const activeEval = "Evaluation is still queued or running.";
 export const invalidPage = "Invalid page.";
+export const invalidSorting = "Invalid sort or order.";
 export const invalidSvg = "No valid SVG returned.";
 export const interrupted = "Generation interrupted.";
 export const timedOut = "Generation timed out.";

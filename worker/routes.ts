@@ -1,11 +1,11 @@
-import { Config, Effect, Layer, Schedule } from "effect";
+import { Config, Effect, Layer, Option, Schedule, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { verifyRequest } from "turnstile/server";
-import { turnstileAction } from "#shared/constants";
-import { Submission } from "#shared/schema";
+import { defaultSorting, turnstileAction } from "#shared/constants";
+import { Sorting, Submission } from "#shared/schema";
 import { dispatchFailed, gallery, reserve } from "./evals";
 import { OpenRouter } from "./provider";
-import { invalidPage } from "./errors";
+import { invalidPage, invalidSorting } from "./errors";
 
 export const json = (body: unknown, status = 200) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
@@ -16,14 +16,30 @@ const health = Effect.map(Effect.orDie(Config.String("DEPLOY_VERSION")), (versio
   json({ status: "ok", version }),
 );
 
+const searchParams = Effect.map(
+  HttpServerRequest.HttpServerRequest,
+  (request) => new URL(request.url, "https://pelican.local").searchParams,
+);
 const parsePage = (raw: string | null) => (raw === null ? 1 : Number(raw));
+const decodeSorting = Schema.decodeUnknownOption(Sorting);
+const parseSorting = (params: URLSearchParams) =>
+  decodeSorting({
+    sort: params.get("sort") ?? defaultSorting.sort,
+    order: params.get("order") ?? defaultSorting.order,
+  });
 
 // Serves `?page=N`, 1 when omitted.
 export const paged = <E, R>(load: (page: number) => Effect.Effect<unknown, E, R>) => Effect.gen(function* () {
-  const request = yield* HttpServerRequest.HttpServerRequest;
-  const page = parsePage(new URL(request.url, "https://pelican.local").searchParams.get("page"));
+  const page = parsePage((yield* searchParams).get("page"));
   if (!Number.isSafeInteger(page) || page < 1) return yield* problem(400, invalidPage);
   return json(yield* load(page));
+});
+
+// Serves `?sort=K&order=asc|desc` on top of `?page=N`, newest first when omitted.
+const sortedGallery = Effect.gen(function* () {
+  const sorting = parseSorting(yield* searchParams);
+  if (Option.isNone(sorting)) return yield* problem(400, invalidSorting);
+  return yield* paged((page) => gallery(page, sorting.value));
 });
 
 type Dispatch<R> = (id: number) => Effect.Effect<void, unknown, R>;
@@ -48,7 +64,7 @@ const generate = <R>(dispatch: Dispatch<R>) => Effect.gen(function* () {
 
 export const routes = <R>(dispatch: Dispatch<R>) => Layer.mergeAll(
   HttpRouter.add("GET", "/health", health),
-  HttpRouter.add("GET", "/api/evals", paged(gallery)),
+  HttpRouter.add("GET", "/api/evals", sortedGallery),
   HttpRouter.add("POST", "/api/evals", generate(dispatch)),
   HttpRouter.add(
     "GET",

@@ -47,6 +47,13 @@ export const Gallery = Schema.Struct({
   next: metric,
   siteKey: Schema.String,
 });
+// The gallery columns a visitor can sort by.
+export const SortKey = Schema.Literals(["created", "cost", "elapsed", "thinking", "output"]);
+export type SortKey = typeof SortKey.Type;
+export const Order = Schema.Literals(["asc", "desc"]);
+export type Order = typeof Order.Type;
+export const Sorting = Schema.Struct({ sort: SortKey, order: Order });
+export type Sorting = typeof Sorting.Type;
 export const Submission = Schema.Struct({
   model: Schema.NonEmptyString.check(Schema.isMaxLength(256)),
   token: Token,

@@ -1,11 +1,13 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { Catalog, Gallery, Evaluation, Progress, Snapshot } from "#shared/schema";
+import { Catalog, Gallery, Evaluation, Order, Progress, Snapshot, SortKey, Sorting } from "#shared/schema";
 
 export const State = Schema.Struct({
   // Generations still drawing, from the WebSocket.
   active: Schema.Array(Progress),
   page: Schema.Int,
+  sorting: Sorting,
+  sortOpen: Schema.Boolean,
   gallery: Schema.NullOr(Gallery),
   models: Catalog,
   modelsFailed: Schema.Boolean,
@@ -31,6 +33,10 @@ export const Message = UiSchema.TaggedEnum({
   Failed: { message: Schema.String },
   Submitted: {},
   Paged: { page: Schema.Int },
+  SortOpened: {},
+  SortClosed: {},
+  Sorted: { sort: SortKey },
+  Reordered: { order: Order },
   Opened: {},
   Closed: {},
   Typed: { text: Schema.String },

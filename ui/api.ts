@@ -2,7 +2,7 @@ import { Clock, Duration, Effect, Schedule, Schema, Stream } from "effect";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { Socket } from "effect/socket";
 import { Command } from "effect/ui";
-import { Catalog, Gallery, Snapshot, Submission } from "#shared/schema";
+import { Catalog, Gallery, Snapshot, Sorting, Submission } from "#shared/schema";
 import { Message } from "./messages";
 
 const unreachable = Message.Failed({ message: "Could not reach Pelican. Refresh the gallery to check the result." });
@@ -29,15 +29,15 @@ export class LoadModels extends Command.Service<LoadModels>()("LoadModels", { su
 
 // `switch`: a newer load replaces one still running, so the page shown is always the last one asked for.
 export class LoadGallery extends Command.Service<LoadGallery>()("LoadGallery", {
-  args: { page: Schema.Int },
+  args: { page: Schema.Int, ...Sorting.fields },
   mode: "switch",
   success: Message,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HttpClient.HttpClient;
-      return ({ page }) =>
-        client.get(`/api/evals?page=${page}`).pipe(
+      return ({ page, sort, order }) =>
+        client.get("/api/evals", { urlParams: { page, sort, order } }).pipe(
           Effect.flatMap(
             Effect.fnUntraced(function* (response) {
               if (response.status !== 200) return yield* problemMessage(response);

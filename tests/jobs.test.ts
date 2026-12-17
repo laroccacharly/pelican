@@ -5,6 +5,7 @@ import { database, migrate } from "./database";
 import { gallery, run } from "../worker/evals";
 import { OpenRouter } from "../worker/provider";
 import { fake } from "./fake";
+import { defaultSorting } from "#shared/constants";
 
 test("migration, duplicate delivery and abandoned jobs preserve the daily count", async () => {
   using db = new Database(":memory:");
@@ -40,7 +41,7 @@ test("migration, duplicate delivery and abandoned jobs preserve the daily count"
   }))).pipe(Layer.provide(fake));
   await Effect.gen(function* () {
     yield* Effect.all([run(4), run(4)], { concurrency: 2 });
-    yield* gallery(1);
+    yield* gallery(1, defaultSorting);
     yield* run(5);
     yield* run(6);
   }).pipe(
