@@ -47,6 +47,7 @@ export const catalog = ({ data }: typeof Models.Type): Model[] =>
       value: entry.id,
       pricing: pricing(entry.pricing),
       reasoning: entry.supported_parameters.includes("reasoning"),
+      released: entry.created * 1000,
       maxTokens: Math.min(
         maxTokens,
         entry.top_provider.max_completion_tokens || maxTokens,

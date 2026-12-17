@@ -288,6 +288,11 @@ test("the gallery sorts by created, cost, time and tokens, both ways", async ({ 
   await sortBy(page, "Time");
   await expect.poll(async () => isSorted(await shown(page, "Time"), "desc")).toBe(true);
 
+  await sortBy(page, "Released");
+  await expect(cards(page).first()).toContainText("Test: Pricey");
+  await expect(cards(page).first()).toContainText("ReleasedJun 1, 2026");
+  await expect(cards(page).last()).toContainText("ReleasedJan 15, 2024");
+
   await sortBy(page, "Output tokens");
   await ascending.click();
   await expect.poll(async () => isSorted(await shown(page, "Output tokens"), "asc")).toBe(true);

@@ -7,6 +7,8 @@ export const Model = Schema.Struct({
   pricing: Schema.String,
   reasoning: Schema.Boolean,
   maxTokens: Schema.Number,
+  // When OpenRouter first listed the model, in ms.
+  released: Schema.Number,
 });
 export type Model = typeof Model.Type;
 export const Catalog = Schema.Array(Model);
@@ -22,6 +24,7 @@ export const Evaluation = Schema.Struct({
   output: metric,
   cost: metric,
   elapsed: metric,
+  released: metric,
 });
 export type Evaluation = typeof Evaluation.Type;
 // A generation still drawing, sent over the WebSocket.
@@ -48,7 +51,7 @@ export const Gallery = Schema.Struct({
   siteKey: Schema.String,
 });
 // The gallery columns a visitor can sort by.
-export const SortKey = Schema.Literals(["created", "cost", "elapsed", "thinking", "output"]);
+export const SortKey = Schema.Literals(["created", "released", "cost", "elapsed", "thinking", "output"]);
 export type SortKey = typeof SortKey.Type;
 export const Order = Schema.Literals(["asc", "desc"]);
 export type Order = typeof Order.Type;

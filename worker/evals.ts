@@ -50,7 +50,7 @@ export const gallery = Effect.fn("gallery")(function* (requested: number, sortin
   const pages = pageCount(total);
   const page = Math.min(requested, pages);
   const rows = yield* sql<Evaluation>`
-    SELECT id, created, model, name, svg, error, thinking, output, cost, elapsed
+    SELECT id, created, model, name, svg, error, thinking, output, cost, elapsed, released
     FROM evals WHERE ${finished} ORDER BY ${orderBy(sql, sorting)} LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`;
   const { remaining, next } = yield* quota(now);
   return { rows, page, pages, total, remaining, next, asOf: now, siteKey: yield* siteKey };
@@ -61,8 +61,8 @@ export const reserve = Effect.fn("reserve")(function* (model: Model) {
   const sql = yield* SqlClient.SqlClient;
   const now = yield* Clock.currentTimeMillis;
   // A single D1 write checks and reserves a slot before any paid request starts.
-  const [row] = yield* sql<{ id: number }>`INSERT INTO evals (created,model,name,config)
- SELECT ${now},${model.value},${model.label},${JSON.stringify(input)}
+  const [row] = yield* sql<{ id: number }>`INSERT INTO evals (created,model,name,config,released)
+ SELECT ${now},${model.value},${model.label},${JSON.stringify(input)},${model.released}
  WHERE (SELECT COUNT(*) FROM evals WHERE created > ${now - day} AND counted = 1) < ${dailyLimit}
  RETURNING id`;
   return row?.id;

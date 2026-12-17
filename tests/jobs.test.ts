@@ -19,6 +19,7 @@ test("migration, duplicate delivery and abandoned jobs preserve the daily count"
   const previous = db.query("SELECT * FROM evals").all();
   await migrate(db, "0004_stable_ids");
   expect(db.query("SELECT * FROM evals").all()).toEqual(previous);
+  await migrate(db, "0005_released");
   expect(db.query("SELECT state,counted FROM evals ORDER BY id").values()).toEqual([
     ["done", 1], ["failed", 0], ["failed", 1],
   ]);

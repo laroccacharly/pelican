@@ -8,6 +8,7 @@ const image = (row: Evaluation) =>
   "data:image/svg+xml;charset=utf-8," + encodeURIComponent(row.svg ?? "");
 export const time = (ms: number) =>
   new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(ms);
+const day = (ms: number) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(ms);
 const count = (value: number | null) => value?.toLocaleString() ?? "—";
 export const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const money = (cost: number | null) =>
@@ -83,6 +84,7 @@ export const Card = (h: H, row: Evaluation) =>
         metric(h, "Time", row.elapsed === null ? "—" : seconds(row.elapsed)),
         metric(h, "Thinking tokens", count(row.thinking)),
         metric(h, "Output tokens", count(row.output)),
+        metric(h, "Released", row.released === null ? "—" : day(row.released)),
       ),
       h.time(time(row.created)),
     );
@@ -121,6 +123,7 @@ export const Pager = (h: H, m: typeof State.Type) => {
 // Labelled like the card metrics they sort by.
 const sortChoices: ReadonlyArray<{ value: SortKey; label: string }> = [
   { value: "created", label: "Created" },
+  { value: "released", label: "Released" },
   { value: "cost", label: "Cost" },
   { value: "elapsed", label: "Time" },
   { value: "thinking", label: "Thinking tokens" },

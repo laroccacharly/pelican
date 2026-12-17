@@ -9,6 +9,7 @@ const model = {
   reasoning: true,
   pricing: "Free",
   maxTokens: 4096,
+  released: Date.UTC(2024, 0, 15, 12),
 };
 const svg =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="35" fill="orange"/><script>alert(1)</script></svg>';
@@ -31,7 +32,7 @@ export const fake = Layer.succeed(
       { ...model, value: "test/slow", label: "Test: Slow" },
       { ...model, value: "test/broken", label: "Test: Broken" },
       { ...model, value: "test/error", label: "Test: Error" },
-      { ...model, value: "test/pricey", label: "Test: Pricey" },
+      { ...model, value: "test/pricey", label: "Test: Pricey", released: Date.UTC(2026, 5, 1, 12) },
     ]),
     generate: (input, report) => {
       if (input.model === "test/slow") return completion(slow, report).pipe(Effect.orDie);
