@@ -434,7 +434,7 @@ code,
 }
 .compare .art {
   aspect-ratio: auto;
-  height: min(62dvh, 640px);
+  height: min(40dvh, 520px);
 }
 .compare .close {
   position: absolute;
@@ -457,7 +457,10 @@ code,
     gap: 10px;
   }
   .compare .art {
-    height: 45dvh;
+    height: 40dvh;
+  }
+  .compare dl {
+    grid-template-columns: 1fr;
   }
   .compare .input {
     padding: 0 6px 0 12px;

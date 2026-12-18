@@ -71,6 +71,20 @@ export const picture = (h: H, row: Evaluation) =>
   h.img.attr("src", image(row)).attr("alt", `Pelican by ${row.name}`);
 const metric = (h: H, label: string, value: string) => h.div(h.dt(label), h.dd(value));
 
+// What a card shows under its drawing, also under each drawing in the compare dialog.
+export const Details = (h: H, row: Evaluation) => [
+  h.h3(row.name),
+  h.code(row.model),
+  h.dl(
+    metric(h, "Cost", money(row.cost)),
+    metric(h, "Time", row.elapsed === null ? "—" : seconds(row.elapsed)),
+    metric(h, "Thinking tokens", count(row.thinking)),
+    metric(h, "Output tokens", count(row.output)),
+    metric(h, "Released", row.released === null ? "—" : day(row.released)),
+  ),
+  h.time(time(row.created)),
+];
+
 export const Card = (h: H, row: Evaluation) =>
   h.article
     .key(String(row.id))
@@ -78,16 +92,7 @@ export const Card = (h: H, row: Evaluation) =>
       row.svg
         ? h.button.class("art").on("click", M.Preview({ row })).children(picture(h, row))
         : h.div.class("art missing").children(row.error),
-      h.h3(row.name),
-      h.code(row.model),
-      h.dl(
-        metric(h, "Cost", money(row.cost)),
-        metric(h, "Time", row.elapsed === null ? "—" : seconds(row.elapsed)),
-        metric(h, "Thinking tokens", count(row.thinking)),
-        metric(h, "Output tokens", count(row.output)),
-        metric(h, "Released", row.released === null ? "—" : day(row.released)),
-      ),
-      h.time(time(row.created)),
+      Details(h, row),
     );
 
 const Drawing = (h: H, progress: Progress, m: typeof State.Type) =>

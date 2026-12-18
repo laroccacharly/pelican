@@ -323,6 +323,10 @@ test("the compare dialog searches every drawing and shows two side by side", asy
     await page.getByRole("option", { name: new RegExp(name) }).first().click();
     await expect(dialog.getByRole("img", { name: `Pelican by Test: ${name}` })).toBeVisible();
   }
+  const bird = dialog.locator("article").nth(1);
+  await expect(bird).toContainText("Cost$0.0123");
+  await expect(bird).toContainText("Output tokens345");
+  await expect(bird).toContainText("Released");
   await page.screenshot({ path: join(screenshots, "compare.png") });
   await page.setViewportSize({ width: 375, height: 800 });
   await expect(dialog.getByRole("img")).toHaveCount(2);

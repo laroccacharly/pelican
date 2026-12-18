@@ -1,7 +1,7 @@
 import type { Html } from "effect/ui/html";
 import { Combobox, Dialog } from "effect/ui/kit";
 import { Message as M, type Half, type Side, type State } from "./messages";
-import { day, picture } from "./views";
+import { day, Details, picture } from "./views";
 type H = Html.H<typeof M.Type>;
 type Model = typeof State.Type;
 
@@ -91,8 +91,13 @@ const Panel = (h: H, half: Half) => {
   return h.div.class("art missing").children(half.selected === null ? "Pick a drawing below." : "Loading…");
 };
 
-const Column = (h: H, m: Model, side: Side) =>
-  h.div.class("column").children(Panel(h, m.halves[side]), Search(h, m, side));
+const Column = (h: H, m: Model, side: Side) => {
+  const { row } = m.halves[side];
+  return h.div.class("column").children(
+    h.article(Panel(h, m.halves[side]), row && Details(h, row)),
+    Search(h, m, side),
+  );
+};
 
 export const Compare = (h: H, m: Model) =>
   Dialog(h, {
