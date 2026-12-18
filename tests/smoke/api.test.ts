@@ -7,7 +7,7 @@ import { Effect, Record, Schema } from "effect";
 import * as CloudflareDns from "effect-lib/cloudflare-dns";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { testKeys } from "turnstile/testing";
-import { Catalog, Gallery } from "#shared/schema";
+import { Catalog, Drawings, Evaluation, Gallery } from "#shared/schema";
 import { smokeModel } from "./constants";
 import { SmokeSettings } from "./settings";
 
@@ -50,6 +50,13 @@ describe("the deployed Worker", () => {
 
   test("lists OpenRouter's models, so its key works", async () => {
     expect((await getJson("/api/models", Catalog)).length).toBeGreaterThan(0);
+  });
+
+  test("lists every drawing without its SVG, and serves one with it", async () => {
+    const drawings = await getJson("/api/evals/index", Drawings);
+    expect(drawings.length).toBeGreaterThan(0);
+    const [first] = drawings;
+    expect(await getJson(`/api/evals/${first.id}`, Evaluation)).toMatchObject({ id: first.id, svg: expect.stringContaining("<svg") });
   });
 
   // Only a real secret refuses both: a test secret passes the dummy token.
