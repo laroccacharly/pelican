@@ -6,7 +6,7 @@ import { pageSize } from "#shared/constants";
 import { day } from "./constants";
 import { activeEval, invalidId, missingEval, unauthorized } from "./errors";
 import { pageCount, quota } from "./evals";
-import { json, paged, problem } from "./routes";
+import { json, paged, parseId, problem } from "./routes";
 
 interface Change {
   readonly action: string;
@@ -18,8 +18,6 @@ const adminKey = Config.option(Config.Redacted("PELICAN_ADMIN_API_KEY")).pipe(Ef
 const encoder = new TextEncoder();
 const bearerToken = (authorization: string | undefined) => authorization?.match(/^Bearer (\S+)$/i)?.[1];
 const sameSecret = (a: string, b: string) => Mac.timingSafeEqual(encoder.encode(a), encoder.encode(b));
-const parseId = (raw: string | undefined) =>
-  raw !== undefined && /^[1-9]\d*$/.test(raw) && Number.isSafeInteger(Number(raw)) ? Number(raw) : undefined;
 const usesQuota = (sql: SqlClient.SqlClient, now: number) => sql`counted=1 AND created > ${now - day}`;
 
 // Without a configured key, every admin request is refused.

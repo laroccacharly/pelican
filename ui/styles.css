@@ -376,7 +376,8 @@ code,
   white-space: nowrap;
 }
 .sort [role="combobox"],
-.order {
+.order,
+.compare-open {
   height: 34px;
   border: 1px solid var(--line);
   border-radius: 17px;
@@ -396,10 +397,69 @@ code,
   font-size: 17px;
 }
 .sort [role="combobox"]:hover,
-.order:hover {
+.order:hover,
+.compare-open:hover {
   border-color: #9d9f91;
 }
 .sort .positioner {
   width: max-content;
   min-width: var(--anchor-width);
+}
+.compare-open {
+  padding: 0 14px;
+  font-size: 0.85rem;
+}
+.compare {
+  width: min(94vw, 1200px);
+  max-height: 94dvh;
+  overflow: auto;
+  background: var(--paper);
+  position: relative;
+  border-radius: 10px;
+  padding: 24px;
+}
+.compare h2 {
+  margin: 0 56px 20px 0;
+}
+.columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.compare .art {
+  aspect-ratio: auto;
+  height: min(62dvh, 640px);
+}
+.compare .close {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  font-size: 26px;
+  border: 1px solid var(--line);
+}
+@media (max-width: 680px) {
+  .compare {
+    padding: 16px;
+  }
+  .compare h2 {
+    font-size: 1.4rem;
+  }
+  .columns {
+    gap: 10px;
+  }
+  .compare .art {
+    height: 45dvh;
+  }
+  .compare .input {
+    padding: 0 6px 0 12px;
+  }
 }

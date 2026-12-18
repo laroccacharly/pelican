@@ -4,6 +4,7 @@ export class ProviderError extends Data.TaggedError("ProviderError")<{ message: 
 export const unauthorized = "Unauthorized.";
 export const invalidId = "Invalid evaluation ID.";
 export const missingEval = "Evaluation not found.";
+export const missingDrawing = "Drawing not found.";
 export const activeEval = "Evaluation is still queued or running.";
 export const invalidPage = "Invalid page.";
 export const invalidSorting = "Invalid sort or order.";

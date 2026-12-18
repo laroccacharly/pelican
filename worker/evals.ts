@@ -2,7 +2,7 @@ import { Clock, Duration, Effect, Schedule, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 import { siteKey } from "turnstile/server";
 import { dailyLimit, pageSize } from "#shared/constants";
-import type { Evaluation, Model, Progress, Sorting } from "#shared/schema";
+import type { Drawing, Evaluation, Model, Progress, Sorting } from "#shared/schema";
 import { day, generationTimeout, stallGrace, retries, retryDelay } from "./constants";
 import { interrupted, invalidSvg, timedOut } from "./errors";
 import { OpenRouter, parameters, type Completion, Parameters } from "./provider";
@@ -54,6 +54,22 @@ export const gallery = Effect.fn("gallery")(function* (requested: number, sortin
     FROM evals WHERE ${finished} ORDER BY ${orderBy(sql, sorting)} LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`;
   const { remaining, next } = yield* quota(now);
   return { rows, page, pages, total, remaining, next, asOf: now, siteKey: yield* siteKey };
+});
+
+const drawn = (sql: SqlClient.SqlClient) => sql`state='done' AND svg IS NOT NULL`;
+
+// Every drawing, without its SVG, so the compare dialog can search them all at once.
+export const drawings = Effect.fn("drawings")(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  return yield* sql<Drawing>`SELECT id, created, model, name FROM evals WHERE ${drawn(sql)} ORDER BY id DESC`;
+});
+
+export const drawing = Effect.fn("drawing")(function* (id: number) {
+  const sql = yield* SqlClient.SqlClient;
+  const [row] = yield* sql<Evaluation>`
+    SELECT id, created, model, name, svg, error, thinking, output, cost, elapsed, released
+    FROM evals WHERE id=${id} AND ${drawn(sql)}`;
+  return row;
 });
 
 export const reserve = Effect.fn("reserve")(function* (model: Model) {

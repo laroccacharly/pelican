@@ -27,6 +27,15 @@ export const Evaluation = Schema.Struct({
   released: metric,
 });
 export type Evaluation = typeof Evaluation.Type;
+// A finished drawing as the compare dialog lists it, without its SVG.
+export const Drawing = Schema.Struct({
+  id: Schema.Number,
+  created: Schema.Number,
+  model: Schema.String,
+  name: Schema.String,
+});
+export type Drawing = typeof Drawing.Type;
+export const Drawings = Schema.Array(Drawing);
 // A generation still drawing, sent over the WebSocket.
 export const Progress = Schema.Struct({
   id: Schema.Int,

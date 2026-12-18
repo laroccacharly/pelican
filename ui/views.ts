@@ -8,7 +8,7 @@ const image = (row: Evaluation) =>
   "data:image/svg+xml;charset=utf-8," + encodeURIComponent(row.svg ?? "");
 export const time = (ms: number) =>
   new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(ms);
-const day = (ms: number) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(ms);
+export const day = (ms: number) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(ms);
 const count = (value: number | null) => value?.toLocaleString() ?? "—";
 export const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const money = (cost: number | null) =>
@@ -20,6 +20,7 @@ export const Picker = (h: H, m: typeof State.Type) => {
   const choices = new Map(m.models.map((model) => [model.value, model]));
 
   return Combobox(h, {
+    key: "model",
     props: {
       open: m.open,
       value: m.selected,
@@ -66,7 +67,7 @@ export const Picker = (h: H, m: typeof State.Type) => {
       ),
   });
 };
-const picture = (h: H, row: Evaluation) =>
+export const picture = (h: H, row: Evaluation) =>
   h.img.attr("src", image(row)).attr("alt", `Pelican by ${row.name}`);
 const metric = (h: H, label: string, value: string) => h.div(h.dt(label), h.dd(value));
 
@@ -169,6 +170,7 @@ export const Sorter = (h: H, m: typeof State.Type) =>
 
 export const Preview = (h: H, m: typeof State.Type) =>
   Dialog(h, {
+    key: "preview",
     props: { open: !!m.preview },
     onEmit: {
       RequestedClose: () => M.Preview({ row: null }),

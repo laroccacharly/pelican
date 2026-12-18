@@ -3,7 +3,8 @@ import { Component, Mount, Subscription } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { TurnstileWidget, WidgetEvent } from "turnstile/ui";
 import { dailyLimit, defaultSorting, prompt, turnstileAction } from "#shared/constants";
-import { LoadGallery, LoadModels, Submit, updates } from "./api";
+import { LoadDrawing, LoadDrawings, LoadGallery, LoadModels, Submit, updates } from "./api";
+import { Compare, emptyHalf, loaded, picked, typed, withHalf } from "./compare";
 import type { Sorting } from "#shared/schema";
 import { Message as M, State } from "./messages";
 import { Card, Current, Pager, Picker, Preview, Sorter, time } from "./views";
@@ -49,6 +50,10 @@ export const App = Html.component({ name: "Pelican", model: State, message: M })
         verificationFailed: false,
         submitting: false,
         preview: null,
+        comparing: false,
+        drawings: [],
+        drawingsFailed: false,
+        halves: [emptyHalf, emptyHalf],
         error: "",
         now: 0,
         skew: 0,
@@ -118,6 +123,19 @@ export const App = Html.component({ name: "Pelican", model: State, message: M })
               Submit.make({ model: $.model.selected, token: $.model.token }),
             ),
       Preview: ($, { row }) => $.evolve({ preview: row }),
+      Compared: ($) => $.evolve({ comparing: true, drawingsFailed: false }).run(LoadDrawings.make({})),
+      CompareClosed: ($) => $.evolve({ comparing: false }),
+      LoadedDrawings: ($, { drawings }) => $.evolve({ drawings }),
+      DrawingsFailed: ($) => $.evolve({ drawingsFailed: true }),
+      HalfOpened: ($, { side }) => $.set(withHalf($.model, side, { open: true })),
+      HalfClosed: ($, { side }) => $.set(withHalf($.model, side, { open: false })),
+      HalfTyped: ($, { side, text }) => $.set(typed($.model, side, text)),
+      HalfPicked: ($, { side, id }) => {
+        const next = $.set(picked($.model, side, id));
+        return id === null || $.model.halves[side].row?.id === id ? next : next.run(LoadDrawing.make({ side, id }));
+      },
+      LoadedDrawing: ($, { side, row }) => $.set(loaded($.model, side, { row }, row.id)),
+      DrawingFailed: ($, { side, id }) => $.set(loaded($.model, side, { failed: true }, id)),
     },
     view: (h, m) => {
       const gallery = m.gallery;
@@ -181,7 +199,11 @@ export const App = Html.component({ name: "Pelican", model: State, message: M })
                   : "Loading…",
               ),
             ),
-            h.div.class("tools").children(Sorter(h, m), Pager(h, m)),
+            h.div.class("tools").children(
+              h.button.class("compare-open").on("click", M.Compared()).children("Compare"),
+              Sorter(h, m),
+              Pager(h, m),
+            ),
           ),
           h.div.class("grid").children(gallery?.rows.map((row) => Card(h, row))),
           gallery?.total === 0 && m.active.length === 0
@@ -189,7 +211,8 @@ export const App = Html.component({ name: "Pelican", model: State, message: M })
             : undefined,
         ),
         Preview(h, m),
+        Compare(h, m),
       );
     },
   })
-  .pipe(Component.provide(Layer.mergeAll(LoadGallery.layer, LoadModels.layer, Submit.layer)));
+  .pipe(Component.provide(Layer.mergeAll(LoadGallery.layer, LoadModels.layer, LoadDrawings.layer, LoadDrawing.layer, Submit.layer)));

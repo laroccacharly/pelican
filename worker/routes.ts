@@ -3,9 +3,9 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { verifyRequest } from "turnstile/server";
 import { defaultSorting, turnstileAction } from "#shared/constants";
 import { Sorting, Submission } from "#shared/schema";
-import { dispatchFailed, gallery, reserve } from "./evals";
+import { dispatchFailed, drawing, drawings, gallery, reserve } from "./evals";
 import { OpenRouter } from "./provider";
-import { invalidPage, invalidSorting } from "./errors";
+import { invalidId, invalidPage, invalidSorting, missingDrawing } from "./errors";
 
 export const json = (body: unknown, status = 200) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
@@ -20,6 +20,8 @@ const searchParams = Effect.map(
   HttpServerRequest.HttpServerRequest,
   (request) => new URL(request.url, "https://pelican.local").searchParams,
 );
+export const parseId = (raw: string | undefined) =>
+  raw !== undefined && /^[1-9]\d*$/.test(raw) && Number.isSafeInteger(Number(raw)) ? Number(raw) : undefined;
 const parsePage = (raw: string | null) => (raw === null ? 1 : Number(raw));
 const decodeSorting = Schema.decodeUnknownOption(Sorting);
 const parseSorting = (params: URLSearchParams) =>
@@ -40,6 +42,13 @@ const sortedGallery = Effect.gen(function* () {
   const sorting = parseSorting(yield* searchParams);
   if (Option.isNone(sorting)) return yield* problem(400, invalidSorting);
   return yield* paged((page) => gallery(page, sorting.value));
+});
+
+const oneDrawing = Effect.gen(function* () {
+  const id = parseId((yield* HttpRouter.params).id);
+  if (id === undefined) return yield* problem(400, invalidId);
+  const row = yield* drawing(id);
+  return row ? json(row) : yield* problem(404, missingDrawing);
 });
 
 type Dispatch<R> = (id: number) => Effect.Effect<void, unknown, R>;
@@ -66,6 +75,8 @@ export const routes = <R>(dispatch: Dispatch<R>) => Layer.mergeAll(
   HttpRouter.add("GET", "/health", health),
   HttpRouter.add("GET", "/api/evals", sortedGallery),
   HttpRouter.add("POST", "/api/evals", generate(dispatch)),
+  HttpRouter.add("GET", "/api/evals/index", Effect.map(drawings(), (rows) => json(rows))),
+  HttpRouter.add("GET", "/api/evals/:id", oneDrawing),
   HttpRouter.add(
     "GET",
     "/api/models",

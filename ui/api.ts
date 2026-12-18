@@ -2,8 +2,8 @@ import { Clock, Duration, Effect, Schedule, Schema, Stream } from "effect";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { Socket } from "effect/socket";
 import { Command } from "effect/ui";
-import { Catalog, Gallery, Snapshot, Sorting, Submission } from "#shared/schema";
-import { Message } from "./messages";
+import { Catalog, Drawings, Evaluation, Gallery, Snapshot, Sorting, Submission } from "#shared/schema";
+import { Message, Side } from "./messages";
 
 const unreachable = Message.Failed({ message: "Could not reach Pelican. Refresh the gallery to check the result." });
 const Problem = Schema.Struct({ error: Schema.String });
@@ -49,6 +49,46 @@ export class LoadGallery extends Command.Service<LoadGallery>()("LoadGallery", {
           ),
           Effect.timeout(Duration.seconds(20)),
           Effect.orElseSucceed(() => unreachable),
+        );
+    }),
+  );
+}
+
+export class LoadDrawings extends Command.Service<LoadDrawings>()("LoadDrawings", { mode: "switch", success: Message }) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HttpClient.HttpClient;
+      return () =>
+        client.get("/api/evals/index").pipe(
+          Effect.flatMap(HttpClientResponse.filterStatusOk),
+          Effect.flatMap(HttpClientResponse.schemaBodyJson(Drawings)),
+          Effect.timeout(Duration.seconds(20)),
+          Effect.match({
+            onSuccess: (drawings) => Message.LoadedDrawings({ drawings }),
+            onFailure: () => Message.DrawingsFailed(),
+          }),
+        );
+    }),
+  );
+}
+
+// Each side may load at once. A row that is no longer picked when it arrives is dropped.
+export class LoadDrawing extends Command.Service<LoadDrawing>()("LoadDrawing", {
+  args: { side: Side, id: Schema.Number },
+  success: Message,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HttpClient.HttpClient;
+      return ({ side, id }) =>
+        client.get(`/api/evals/${id}`).pipe(
+          Effect.flatMap(HttpClientResponse.filterStatusOk),
+          Effect.flatMap(HttpClientResponse.schemaBodyJson(Evaluation)),
+          Effect.timeout(Duration.seconds(20)),
+          Effect.match({
+            onSuccess: (row) => Message.LoadedDrawing({ side, row }),
+            onFailure: () => Message.DrawingFailed({ side, id }),
+          }),
         );
     }),
   );

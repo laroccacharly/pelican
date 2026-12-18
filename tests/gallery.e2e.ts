@@ -303,3 +303,31 @@ test("the gallery sorts by created, cost, time and tokens, both ways", async ({ 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await page.screenshot({ path: join(screenshots, "sorted-phone.png") });
 });
+
+test("the compare dialog searches every drawing and shows two side by side", async ({ page, request }) => {
+  const index = await (await request.get("/api/evals/index")).json();
+  expect(index.length).toBeGreaterThan(1);
+  expect(JSON.stringify(index)).not.toContain("svg");
+  expect(index.map((row: { model: string }) => row.model)).not.toContain("test/error");
+  const pricey = index.find((row: { model: string }) => row.model === "test/pricey");
+  expect(await (await request.get(`/api/evals/${pricey.id}`)).json()).toMatchObject({ id: pricey.id, svg: expect.stringContaining("<svg") });
+  expect((await request.get("/api/evals/abc")).status()).toBe(400);
+  expect((await request.get("/api/evals/999999")).status()).toBe(404);
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Compare" }).click();
+  const dialog = page.getByRole("dialog", { name: "Compare side by side" });
+  await expect(dialog.getByText("Pick a drawing below.")).toHaveCount(2);
+  for (const [side, name] of [["Left", "Pricey"], ["Right", "Bird"]] as const) {
+    await dialog.getByRole("combobox", { name: `${side} drawing` }).fill(name.toLowerCase());
+    await page.getByRole("option", { name: new RegExp(name) }).first().click();
+    await expect(dialog.getByRole("img", { name: `Pelican by Test: ${name}` })).toBeVisible();
+  }
+  await page.screenshot({ path: join(screenshots, "compare.png") });
+  await page.setViewportSize({ width: 375, height: 800 });
+  await expect(dialog.getByRole("img")).toHaveCount(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await page.screenshot({ path: join(screenshots, "compare-phone.png") });
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toHaveCount(0);
+});
